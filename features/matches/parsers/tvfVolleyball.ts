@@ -1,4 +1,5 @@
-import { MatchData, MatchStat } from "@/types";
+import { MatchData, MatchStat, MatchStatus } from "@/types";
+import { formatIstanbulDate, formatIstanbulTime } from "@/utils/dateTime";
 
 export interface TvfLeagueSpec {
   slug: "sultanlar-ligi" | "efeler-ligi";
@@ -18,6 +19,7 @@ export interface TvfParsedVolleyballEntry {
 
 const UPPERCASE_ACRONYMS = new Set(["TVF", "THY", "SK"]);
 const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
+const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
 const ISTANBUL_OFFSET_MS = 3 * 60 * 60 * 1000;
 
 function decodeHtmlAttrEntities(raw: string): string {
@@ -27,73 +29,6 @@ function decodeHtmlAttrEntities(raw: string): string {
     .replace(/&#039;|&#39;|&apos;/g, "'")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">");
-}
-
-function formatIstanbulDateTr(dateObj: Date): string {
-  if (isNaN(dateObj.getTime())) return "";
-  try {
-    return dateObj.toLocaleDateString("tr-TR", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-      weekday: "long",
-      timeZone: "Europe/Istanbul",
-    });
-  } catch {
-    const ist = new Date(dateObj.getTime() + ISTANBUL_OFFSET_MS);
-    try {
-      return ist.toLocaleDateString("tr-TR", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-        weekday: "long",
-        timeZone: "UTC",
-      });
-    } catch {
-      const months = [
-        "Ocak",
-        "Şubat",
-        "Mart",
-        "Nisan",
-        "Mayıs",
-        "Haziran",
-        "Temmuz",
-        "Ağustos",
-        "Eylül",
-        "Ekim",
-        "Kasım",
-        "Aralık",
-      ];
-      const days = [
-        "Pazar",
-        "Pazartesi",
-        "Salı",
-        "Çarşamba",
-        "Perşembe",
-        "Cuma",
-        "Cumartesi",
-      ];
-      return `${ist.getUTCDate()} ${months[ist.getUTCMonth()]} ${ist.getUTCFullYear()} ${days[ist.getUTCDay()]}`;
-    }
-  }
-}
-
-function formatIstanbulTimeTr(dateObj: Date): string {
-  if (isNaN(dateObj.getTime())) return "18:00";
-  try {
-    const formatted = dateObj.toLocaleTimeString("tr-TR", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-      timeZone: "Europe/Istanbul",
-    });
-    return formatted.replace(/^24:/, "00:");
-  } catch {
-    const ist = new Date(dateObj.getTime() + ISTANBUL_OFFSET_MS);
-    const hh = String(ist.getUTCHours()).padStart(2, "0");
-    const mm = String(ist.getUTCMinutes()).padStart(2, "0");
-    return `${hh}:${mm}`;
-  }
 }
 
 function slugPart(val: unknown, fallback: string): string {
@@ -225,9 +160,7 @@ export function parseTvfLeagueFixtureHtml(
           break;
         }
       }
-    } catch {
-      // ignore malformed snapshot and inspect next
-    }
+    } catch {}
   }
 
   if (fixtureRows.length === 0) return [];
@@ -252,23 +185,41 @@ export function parseTvfLeagueFixtureHtml(
     const rawDate = parseTvfDateTimeToUtcIso(item.TARIH, item.SAAT);
     const startMs = rawDate ? Date.parse(rawDate) : NaN;
 
-    // Geçmişte skorsuz kalmış / ertelenmiş maçları "upcoming" diye göstermemek için atla
     if (!hasScores && !isNaN(startMs) && startMs < nowMs - FOUR_HOURS_MS) {
       continue;
     }
 
     const dateObj = rawDate ? new Date(rawDate) : new Date(NaN);
-    const dateStr = formatIstanbulDateTr(dateObj);
-    const timeStr = rawDate
-      ? formatIstanbulTimeTr(dateObj)
-      : String(item.SAAT || "").trim().slice(0, 5) || "18:00";
+    const formattedDate = formatIstanbulDate(dateObj);
+    const dateStr = formattedDate !== "Invalid Date" ? formattedDate : "";
+    const formattedTime = rawDate ? formatIstanbulTime(dateObj) : "Invalid Date";
+    const timeStr =
+      formattedTime !== "Invalid Date"
+        ? formattedTime
+        : String(item.SAAT || "").trim().slice(0, 5) || "18:00";
 
     const id = `tvf-${slugPart(item.KUMEID, "lig")}-${slugPart(item.SEZON, "sezon")}-${slugPart(item.DEVRE, "1")}-${slugPart(item.MACNO ?? item.MACADET ?? idx, String(idx))}`;
     if (seenIds.has(id)) continue;
     seenIds.add(id);
 
-    const isPostponed =
-      !hasScores && String(item.MACDURUMU || "").toUpperCase() === "E";
+    const macDurumu = String(item.MACDURUMU || "").toUpperCase();
+    const isPostponed = !hasScores && macDurumu === "E";
+    const isTvfLive =
+      macDurumu === "C" ||
+      macDurumu === "L" ||
+      (hasScores &&
+        Number(homeSetStr) < 3 &&
+        Number(awaySetStr) < 3 &&
+        !isNaN(startMs) &&
+        nowMs >= startMs &&
+        nowMs <= startMs + THREE_HOURS_MS);
+
+    const status: MatchStatus = isTvfLive
+      ? "live"
+      : hasScores
+        ? "finished"
+        : "upcoming";
+
     const hafta = String(item.HAFTA || "").trim();
     const round = hafta
       ? `${hafta}. Hafta${isPostponed ? " (Ertelendi)" : ""}`
@@ -338,7 +289,8 @@ export function parseTvfLeagueFixtureHtml(
         time: timeStr,
         stadium,
         rawDate,
-        status: hasScores ? "finished" : "upcoming",
+        status,
+        liveClock: isTvfLive ? "CANLI" : undefined,
       },
       setScores,
       setStats,

@@ -10,6 +10,7 @@ import {
   formatIstanbulTime,
   getEuroLeagueSeasonCode,
   isHomeIstanbulMatch,
+  isMatchInActiveWindow,
   isSameIstanbulCalendarDay,
   resolveEuroLeagueUtcDate,
   resolveMatchStatus,
@@ -55,9 +56,9 @@ describe("getEuroLeagueSeasonCode", () => {
 
 describe("isSameIstanbulCalendarDay", () => {
   it("evaluates day boundaries in Europe/Istanbul (+03:00)", () => {
-    const matchUtc = "2026-11-18T22:30:00Z"; // 2026-11-19 01:30 Istanbul
-    const istanbulDay = new Date("2026-11-19T08:00:00Z"); // 2026-11-19 11:00 Istanbul
-    const prevDay = new Date("2026-11-18T12:00:00Z"); // 2026-11-18 15:00 Istanbul
+    const matchUtc = "2026-11-18T22:30:00Z";
+    const istanbulDay = new Date("2026-11-19T08:00:00Z");
+    const prevDay = new Date("2026-11-18T12:00:00Z");
 
     expect(isSameIstanbulCalendarDay(matchUtc, istanbulDay)).toBe(true);
     expect(isSameIstanbulCalendarDay(matchUtc, prevDay)).toBe(false);
@@ -144,5 +145,13 @@ describe("resolveEuroLeagueUtcDate and Istanbul formatting", () => {
     const d = new Date("2026-11-19T21:30:00Z");
     expect(formatIstanbulTime(d)).toBe("00:30");
     expect(formatIstanbulDate(d)).toContain("20 Kasım 2026");
+  });
+
+  it("detects active kickoff window for live polling", () => {
+    const kickoff = "2026-12-06T17:00:00Z";
+    expect(isMatchInActiveWindow(kickoff, Date.parse("2026-12-06T16:45:00Z"))).toBe(true);
+    expect(isMatchInActiveWindow(kickoff, Date.parse("2026-12-06T18:10:00Z"))).toBe(true);
+    expect(isMatchInActiveWindow(kickoff, Date.parse("2026-12-06T15:00:00Z"))).toBe(false);
+    expect(isMatchInActiveWindow(kickoff, Date.parse("2026-12-06T22:00:00Z"))).toBe(false);
   });
 });

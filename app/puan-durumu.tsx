@@ -20,9 +20,11 @@ import {
 const LEAGUE_TABS: { key: StandingsLeagueKey; label: string; emoji: string }[] =
   [
     { key: "superlig", label: "Süper Lig", emoji: "⚽" },
+    { key: "bsl", label: "BSL Basketbol", emoji: "🏀" },
+    { key: "euroleague", label: "EuroLeague", emoji: "🏆" },
+    { key: "kbsl", label: "KBSL Kadın", emoji: "🏀" },
+    { key: "europa", label: "Avrupa Ligi", emoji: "🌍" },
     { key: "champions", label: "Şampiyonlar Ligi", emoji: "⭐" },
-    { key: "europa", label: "Avrupa Ligi", emoji: "🏆" },
-    { key: "euroleague", label: "EuroLeague", emoji: "🏀" },
   ];
 
 function getZoneColor(
@@ -40,6 +42,9 @@ function getZoneColor(
   } else if (league === "euroleague") {
     if (rank <= 6) return "#10B981";
     if (rank <= 10) return "#F59E0B";
+  } else if (league === "bsl" || league === "kbsl") {
+    if (rank <= 8) return "#10B981";
+    if (totalTeams >= 12 && rank > totalTeams - 2) return "#EF4444";
   }
   return null;
 }
@@ -67,7 +72,11 @@ export default function PuanDurumuScreen() {
     }
   }, [refetch]);
 
-  const isBasketball = selectedLeague === "euroleague";
+  const isBasketball =
+    selectedLeague === "euroleague" ||
+    selectedLeague === "bsl" ||
+    selectedLeague === "kbsl";
+  const showWinPct = selectedLeague === "euroleague";
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -196,7 +205,7 @@ export default function PuanDurumuScreen() {
                 { flex: 1, textAlign: "center", color: theme.secondaryText },
               ]}
             >
-              {isBasketball ? "G%" : "P"}
+              {showWinPct ? "G%" : "P"}
             </Text>
           </View>
 
@@ -359,7 +368,7 @@ export default function PuanDurumuScreen() {
                       },
                     ]}
                   >
-                    {isBasketball ? winPct : item.points}
+                    {showWinPct ? winPct : item.points}
                   </Text>
                 </View>
               );

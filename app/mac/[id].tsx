@@ -252,6 +252,31 @@ export default function MatchDetailScreen() {
                   />
                 </>
               ) : null}
+              {match.broadcastChannel ? (
+                <>
+                  <View style={styles.infoRow}>
+                    <Ionicons
+                      name="tv-outline"
+                      size={18}
+                      color={theme.accent}
+                    />
+                    <Text
+                      style={[styles.infoLabel, { color: theme.secondaryText }]}
+                    >
+                      Yayın:
+                    </Text>
+                    <Text style={[styles.infoValue, { color: theme.text }]}>
+                      {match.broadcastChannel}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.infoDivider,
+                      { backgroundColor: theme.divider },
+                    ]}
+                  />
+                </>
+              ) : null}
               <View style={styles.infoRow}>
                 <Ionicons
                   name="calendar-outline"

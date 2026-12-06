@@ -160,7 +160,6 @@ export default function BildirimlerScreen() {
         }}
       />
 
-      {/* 1. YEREL MAÇ HATIRLATMALARI */}
       <View
         style={[
           styles.card,
@@ -254,7 +253,6 @@ export default function BildirimlerScreen() {
         ) : null}
       </View>
 
-      {/* 2. BRANŞ TERCİHLERİ */}
       <View
         style={[
           styles.card,
@@ -296,7 +294,6 @@ export default function BildirimlerScreen() {
         ))}
       </View>
 
-      {/* 3. CANLI OLAY TERCİHLERİ */}
       <View
         style={[
           styles.card,
@@ -346,7 +343,6 @@ export default function BildirimlerScreen() {
         ))}
       </View>
 
-      {/* 4. GİZLİ NTFY KANALI */}
       <View
         style={[
           styles.card,
@@ -410,7 +406,6 @@ export default function BildirimlerScreen() {
         ) : null}
       </View>
 
-      {/* 5. CLOUDFLARE WORKER MAÇ MOTORU */}
       <View
         style={[
           styles.card,

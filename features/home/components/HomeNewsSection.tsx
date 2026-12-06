@@ -3,10 +3,10 @@ import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
 import { NewsData } from "@/types";
 import { openInAppUrl } from "@/utils/browser";
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import React from "react";
+import React, { memo } from "react";
 import {
-  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -20,7 +20,7 @@ interface HomeNewsSectionProps {
   onPressSeeAll: () => void;
 }
 
-export function HomeNewsSection({
+export const HomeNewsSection = memo(function HomeNewsSection({
   news,
   loading,
   onPressSeeAll,
@@ -62,14 +62,23 @@ export function HomeNewsSection({
               <Image
                 source={{ uri: news[0].image }}
                 style={styles.featuredNewsImage}
-                resizeMode="cover"
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={200}
               />
               <LinearGradient
-                colors={["transparent", "rgba(4, 21, 46, 0.92)"]}
+                colors={["transparent", "rgba(4, 21, 46, 0.94)"]}
                 style={styles.featuredOverlay}
               >
-                <View style={styles.newsTag}>
-                  <Text style={styles.newsTagText}>{news[0].category}</Text>
+                <View style={styles.featuredMetaRow}>
+                  <View style={styles.newsTag}>
+                    <Text style={styles.newsTagText}>{news[0].category}</Text>
+                  </View>
+                  {news[0].source ? (
+                    <View style={styles.sourcePill}>
+                      <Text style={styles.sourcePillText}>{news[0].source}</Text>
+                    </View>
+                  ) : null}
                 </View>
                 <Text style={styles.featuredNewsTitle} numberOfLines={3}>
                   {news[0].title}
@@ -101,6 +110,9 @@ export function HomeNewsSection({
                   <Image
                     source={{ uri: item.image }}
                     style={styles.smallNewsImagePlaceholder}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    transition={200}
                   />
                 ) : (
                   <View
@@ -111,12 +123,25 @@ export function HomeNewsSection({
                   />
                 )}
                 <View style={styles.smallNewsContent}>
-                  <Text
-                    style={[styles.smallNewsTagText, { color: theme.accent }]}
-                    numberOfLines={1}
-                  >
-                    {item.category}
-                  </Text>
+                  <View style={styles.smallMetaRow}>
+                    <Text
+                      style={[styles.smallNewsTagText, { color: theme.accent }]}
+                      numberOfLines={1}
+                    >
+                      {item.category}
+                    </Text>
+                    {item.source ? (
+                      <Text
+                        style={[
+                          styles.smallSourceText,
+                          { color: theme.secondaryText },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {item.source}
+                      </Text>
+                    ) : null}
+                  </View>
                   <Text
                     style={[styles.smallNewsTitle, { color: theme.text }]}
                     numberOfLines={3}
@@ -135,7 +160,7 @@ export function HomeNewsSection({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   section: {
@@ -170,7 +195,7 @@ const styles = StyleSheet.create({
   featuredImageWrap: {
     position: "relative",
     width: "100%",
-    height: 220,
+    height: 224,
   },
   featuredNewsImage: {
     width: "100%",
@@ -183,25 +208,42 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingHorizontal: 15,
     paddingVertical: 14,
-    paddingTop: 48,
+    paddingTop: 52,
+  },
+  featuredMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginBottom: 8,
   },
   newsTag: {
     backgroundColor: "#10B981",
     paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-    alignSelf: "flex-start",
-    marginBottom: 8,
+    paddingVertical: 3,
+    borderRadius: 5,
   },
   newsTagText: {
     color: "#FFFFFF",
     fontSize: 10,
-    fontWeight: "bold",
+    fontWeight: "800",
+  },
+  sourcePill: {
+    backgroundColor: "rgba(255, 237, 0, 0.22)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 237, 0, 0.5)",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  sourcePillText: {
+    color: "#FFED00",
+    fontSize: 10,
+    fontWeight: "800",
   },
   featuredNewsTitle: {
     color: "#FFFFFF",
     fontSize: 16,
-    fontWeight: "bold",
+    fontWeight: "800",
     marginBottom: 6,
     lineHeight: 22,
   },
@@ -215,7 +257,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   smallNewsCard: {
-    width: 164,
+    width: 172,
     marginRight: 12,
     borderRadius: Radius.md,
     overflow: "hidden",
@@ -223,17 +265,28 @@ const styles = StyleSheet.create({
   },
   smallNewsImagePlaceholder: {
     width: "100%",
-    height: 100,
+    height: 104,
   },
   smallNewsContent: {
-    padding: 12,
+    padding: 11,
+  },
+  smallMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
   },
   smallNewsTagText: {
     fontSize: 10,
-    fontWeight: "bold",
+    fontWeight: "800",
+    flexShrink: 1,
+  },
+  smallSourceText: {
+    fontSize: 10,
+    fontWeight: "700",
   },
   smallNewsTitle: {
-    marginTop: 4,
+    marginTop: 5,
     fontSize: 13,
     fontWeight: "600",
     lineHeight: 18,

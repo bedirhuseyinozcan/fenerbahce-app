@@ -133,7 +133,6 @@ describe("notificationPrefs", () => {
       offsetMinutes: 15,
     });
 
-    // Verify 20-item cap with 15 upcoming matches (30 potential triggers -> capped at 20)
     const manyMatches: MatchData[] = Array.from({ length: 15 }).map((_, i) => ({
       id: `m-${i}`,
       branch: "Futbol",

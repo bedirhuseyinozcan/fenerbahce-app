@@ -1,8 +1,45 @@
-import type {
-  DiffNotificationEvent,
-  EuroLeagueSnapshot,
-  FootballSnapshot,
-} from "./types";
+export interface FootballSnapshot {
+  matchId: string;
+  homeTeam: string;
+  awayTeam: string;
+  state: "pre" | "in" | "post";
+  homeScore: number;
+  awayScore: number;
+  clock?: string;
+  shortDetail?: string;
+  redCardIds?: string[];
+  latestGoalScorer?: string;
+}
+
+export interface EuroLeagueSnapshot {
+  matchId: string;
+  homeTeam: string;
+  awayTeam: string;
+  state: "pre" | "in" | "post";
+  homeScore: number;
+  awayScore: number;
+  completedQuarters: number;
+  lastQuarterScore?: string;
+}
+
+export type WorkerDiffEventType =
+  | "kickoff"
+  | "halftime"
+  | "goal"
+  | "var-disallowed"
+  | "red-card"
+  | "quarter-end"
+  | "fulltime";
+
+export interface DiffNotificationEvent {
+  eventKey: string;
+  type: WorkerDiffEventType;
+  matchId: string;
+  branch: "Futbol" | "Basketbol";
+  title: string;
+  message: string;
+  tags: string;
+}
 
 export function diffFootballSnapshot(
   prev: FootballSnapshot | null,

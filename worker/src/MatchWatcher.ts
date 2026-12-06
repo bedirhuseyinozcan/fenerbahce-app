@@ -151,53 +151,75 @@ export class MatchWatcher extends DurableObject<Env> {
   ): Promise<EuroLeagueSnapshot | null> {
     const seasonCode = meta.seasonCode || "E2026";
     const gameCode = parseInt(meta.matchId.replace("el-", ""), 10);
-    const res = await fetch(
-      `https://api-live.euroleague.net/v2/competitions/E/seasons/${seasonCode}/games`,
-    );
-    if (!res.ok) return null;
-    const json: any = await res.json();
-    const game = json.data?.find((g: any) => g.gameCode === gameCode);
-    if (!game) return null;
+    const [gamesRes, headerRes] = await Promise.all([
+      fetch(
+        `https://api-live.euroleague.net/v2/competitions/E/seasons/${seasonCode}/games`,
+      ).catch(() => null),
+      fetch(
+        `https://live.euroleague.net/api/Header?gamecode=${gameCode}&seasoncode=${seasonCode}`,
+      ).catch(() => null),
+    ]);
 
-    const gameState = String(game.gameStatus || game.status || "").toLowerCase();
+    const gamesJson: any = gamesRes && gamesRes.ok ? await gamesRes.json().catch(() => null) : null;
+    const header: any = headerRes && headerRes.ok ? await headerRes.json().catch(() => null) : null;
+    const game = gamesJson?.data?.find((g: any) => g.gameCode === gameCode);
+    if (!game && !header) return null;
+
+    const gameState = String(game?.gameStatus || game?.status || "").toLowerCase();
     const isLive =
+      Boolean(header?.Live) ||
       gameState === "live" ||
       gameState === "playing" ||
-      (!game.played &&
-        ((game.local?.score ?? 0) > 0 || (game.road?.score ?? 0) > 0));
-    const state: "pre" | "in" | "post" = isLive
-      ? "in"
-      : game.played
-        ? "post"
-        : "pre";
+      (!game?.played &&
+        ((game?.local?.score ?? 0) > 0 || (game?.road?.score ?? 0) > 0));
+    const isPost =
+      !isLive &&
+      Boolean(
+        game?.played ||
+          (header?.ScoreA &&
+            header?.ScoreB &&
+            String(header?.GameTime || "").startsWith("40")),
+      );
+    const state: "pre" | "in" | "post" = isLive ? "in" : isPost ? "post" : "pre";
 
-    const lp = game.local?.partials || {};
-    const rp = game.road?.partials || {};
+    const lp = game?.local?.partials || {};
+    const rp = game?.road?.partials || {};
     let completedQuarters = 0;
     let lastQuarterScore: string | undefined;
 
     for (const q of [1, 2, 3, 4]) {
-      const lh = lp[`partials${q}`] || 0;
-      const ra = rp[`partials${q}`] || 0;
+      const lh = lp[`partials${q}`] || header?.[`ScoreQuarter${q}A`] || 0;
+      const ra = rp[`partials${q}`] || header?.[`ScoreQuarter${q}B`] || 0;
       if (lh > 0 || ra > 0) {
         completedQuarters = q;
         lastQuarterScore = `${q}.Ç: ${lh}-${ra}`;
       }
     }
 
+    const isLocalFb =
+      game?.local?.club?.code === "ULK" || header?.CodeTeamA === "ULK";
+    const isRoadFb =
+      game?.road?.club?.code === "ULK" || header?.CodeTeamB === "ULK";
+
     return {
       matchId: meta.matchId,
-      homeTeam:
-        game.local?.club?.code === "ULK"
-          ? "Fenerbahçe Beko"
-          : game.local?.club?.name || "Ev Sahibi",
-      awayTeam:
-        game.road?.club?.code === "ULK"
-          ? "Fenerbahçe Beko"
-          : game.road?.club?.name || "Deplasman",
+      homeTeam: isLocalFb
+        ? "Fenerbahçe Beko"
+        : game?.local?.club?.name || header?.TeamA || "Ev Sahibi",
+      awayTeam: isRoadFb
+        ? "Fenerbahçe Beko"
+        : game?.road?.club?.name || header?.TeamB || "Deplasman",
       state,
-      homeScore: Number(game.local?.score ?? 0),
-      awayScore: Number(game.road?.score ?? 0),
+      homeScore: Number(
+        header?.ScoreA !== undefined && header?.ScoreA !== ""
+          ? header.ScoreA
+          : game?.local?.score ?? 0,
+      ),
+      awayScore: Number(
+        header?.ScoreB !== undefined && header?.ScoreB !== ""
+          ? header.ScoreB
+          : game?.road?.score ?? 0,
+      ),
       completedQuarters,
       lastQuarterScore,
     };

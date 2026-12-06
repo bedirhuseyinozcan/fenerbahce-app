@@ -196,9 +196,6 @@ export function parseAndTranslateEspnEvent(
   return null;
 }
 
-/**
- * Translates common English ESPN play-by-play commentary phrases into Turkish.
- */
 export function translateCommentaryText(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return "";
@@ -287,9 +284,6 @@ function classifyImportance(raw: string, item: any): CommentaryImportance {
   return "info";
 }
 
-/**
- * Parses ESPN match commentary entries into Turkish timeline items (newest first).
- */
 export function parseEspnCommentary(
   rawCommentary: any[] | undefined,
   homeComp?: any,

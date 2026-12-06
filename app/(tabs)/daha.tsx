@@ -4,12 +4,10 @@ import { useFixturesQuery } from "@/hooks/useSportsQueries";
 import {
   calculatePredictionStats,
   getNtfyTopic,
-  openNtfySubscription,
-  sendTestNtfyNotification,
-  setNtfyTopic,
 } from "@/services/fanEngagementService";
+import { getNotificationPrefs } from "@/services/notificationPrefs";
 import { openInAppUrl } from "@/utils/browser";
-import { triggerLightHaptic, triggerSelectionHaptic } from "@/utils/haptics";
+import { triggerSelectionHaptic } from "@/utils/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
@@ -17,7 +15,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -33,8 +30,6 @@ export default function DahaFazlaScreen() {
   const { theme, brand, mode, setMode } = useAppTheme();
 
   const { data: matches = [] } = useFixturesQuery();
-  const [ntfyTopic, setNtfyTopicState] = useState(getNtfyTopic());
-  const [pushStatus, setPushStatus] = useState<string>("");
   const [refreshTick, setRefreshTick] = useState(0);
 
   useFocusEffect(
@@ -43,27 +38,20 @@ export default function DahaFazlaScreen() {
     }, []),
   );
 
-  const predStats = useMemo(
-    () => calculatePredictionStats(matches),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [matches, refreshTick],
-  );
+  const predStats = useMemo(() => {
+    void refreshTick;
+    return calculatePredictionStats(matches);
+  }, [matches, refreshTick]);
 
-  const handleSaveTopic = (val: string) => {
-    setNtfyTopicState(val);
-    setNtfyTopic(val);
-  };
-
-  const handleTestPush = async () => {
-    triggerLightHaptic();
-    setPushStatus("Gönderiliyor...");
-    const ok = await sendTestNtfyNotification();
-    setPushStatus(
-      ok
-        ? `✅ Bildirim '${getNtfyTopic()}' kanalına gönderildi!`
-        : "❌ Gönderilemedi, internet bağlantısını kontrol edin.",
-    );
-  };
+  const notifSummary = useMemo(() => {
+    void refreshTick;
+    const prefs = getNotificationPrefs();
+    return {
+      enabled: prefs.enabled,
+      topic: getNtfyTopic(),
+      workerActive: Boolean(prefs.workerBaseUrl.trim()),
+    };
+  }, [refreshTick]);
 
   const menuSections = [
     {
@@ -96,7 +84,7 @@ export default function DahaFazlaScreen() {
           id: "sporcular",
           title: "Tüm Branş Kadroları",
           subtitle:
-            "Futbol, Basketbol, Voleybol (Erkek & Kadın) tüm sporcularımız",
+            "Futbol, Basketbol, Voleybol (Erkek & Kadın) canlı sporcu kadroları",
           icon: "people",
           iconColor: theme.accent,
           onPress: () => router.push("/sporcular" as any),
@@ -104,7 +92,7 @@ export default function DahaFazlaScreen() {
         {
           id: "puan-durumu",
           title: "Canlı Puan Durumları",
-          subtitle: "Süper Lig, ŞL, Avrupa Ligi ve EuroLeague tabloları",
+          subtitle: "Süper Lig, BSL, KBSL, EuroLeague ve Avrupa tabloları",
           icon: "trophy",
           iconColor: "#FFA000",
           onPress: () => router.push("/puan-durumu" as any),
@@ -127,8 +115,8 @@ export default function DahaFazlaScreen() {
         },
         {
           id: "haberler",
-          title: "Kulüp Haberleri",
-          subtitle: "Son dakika transfer ve kulüp bültenleri",
+          title: "Çok Kaynaklı Kulüp Haberleri",
+          subtitle: "A Spor, NTV Spor, Hürriyet, Habertürk, CNN Türk, AA & Fotomaç",
           icon: "newspaper",
           iconColor: "#3B82F6",
           onPress: () => router.push("/haberler" as any),
@@ -182,7 +170,7 @@ export default function DahaFazlaScreen() {
       >
         <View style={styles.bannerLeft}>
           <Text style={[styles.bannerTag, { color: brand.yellow }]}>
-            6 BRANŞ • GÜNCEL KADRO
+            6 BRANŞ • CANLI KADROLAR
           </Text>
           <Text style={styles.bannerTitle}>Tüm Branş Sporcularımız</Text>
           <Text style={styles.bannerSubtitle}>
@@ -254,20 +242,13 @@ export default function DahaFazlaScreen() {
           },
         ]}
       >
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: 8,
-          }}
-        >
+        <View style={styles.cardTopRow}>
           <Text style={[styles.cardHeading, { color: theme.accent, marginBottom: 0 }]}>
             🏆 ARKADAŞ TAHMİN LİGİ PUANIN
           </Text>
           <TouchableOpacity onPress={() => router.push("/tahmin-ligi" as any)}>
             <Text style={{ fontSize: 12, fontWeight: "bold", color: theme.accent }}>
-              Arkadaş Odası & Sıralama →
+              Oda & Sıralama →
             </Text>
           </TouchableOpacity>
         </View>
@@ -307,75 +288,41 @@ export default function DahaFazlaScreen() {
         </View>
       </View>
 
-      <View
+      <TouchableOpacity
         style={[
           styles.cardGroup,
-          styles.sectionCard,
+          styles.notifSummaryCard,
           {
             backgroundColor: theme.cardBackground,
             borderColor: theme.border,
           },
         ]}
+        onPress={() => router.push("/bildirimler" as any)}
+        activeOpacity={0.8}
       >
         <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: 4,
-          }}
-        >
-          <Text style={[styles.cardHeading, { color: theme.accent, marginBottom: 0 }]}>
-            🔔 CANLI BİLDİRİM & HATIRLATMA (ntfy)
-          </Text>
-          <TouchableOpacity onPress={() => router.push("/bildirimler" as any)}>
-            <Text style={{ fontSize: 12, fontWeight: "bold", color: theme.accent }}>
-              Tüm Ayarlar →
-            </Text>
-          </TouchableOpacity>
-        </View>
-        <Text style={[styles.ntfyDesc, { color: theme.secondaryText }]}>
-          Yerel maç hatırlatmaları, olay tercihleri ve arkadaş grubu ntfy.sh
-          kanalını Bildirim Merkezi'nden özelleştirebilirsin:
-        </Text>
-        <TextInput
-          value={ntfyTopic}
-          onChangeText={handleSaveTopic}
-          placeholder="fenerbahce-canli-1907"
-          placeholderTextColor={theme.secondaryText}
           style={[
-            styles.ntfyInput,
-            {
-              borderColor: theme.border,
-              backgroundColor: theme.inputBg,
-              color: theme.text,
-            },
+            styles.menuIconBox,
+            { backgroundColor: "rgba(245, 158, 11, 0.16)" },
           ]}
-        />
-        <View style={styles.ntfyButtonsRow}>
-          <TouchableOpacity
-            onPress={openNtfySubscription}
-            style={[styles.ntfyPrimaryBtn, { backgroundColor: brand.navy }]}
-          >
-            <Text style={[styles.ntfyBtnText, { color: brand.yellow }]}>
-              Kanala Abone Ol
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={handleTestPush}
-            style={[styles.ntfyPrimaryBtn, { backgroundColor: brand.yellow }]}
-          >
-            <Text style={[styles.ntfyBtnText, { color: brand.navy }]}>
-              Test Gol Bildirimi At
-            </Text>
-          </TouchableOpacity>
+        >
+          <Ionicons name="notifications" size={22} color="#F59E0B" />
         </View>
-        {pushStatus ? (
-          <Text style={[styles.pushStatusText, { color: theme.text }]}>
-            {pushStatus}
+        <View style={styles.menuTextContainer}>
+          <Text style={[styles.menuItemTitle, { color: theme.text }]}>
+            Canlı Bildirim & Maç Motoru
           </Text>
-        ) : null}
-      </View>
+          <Text style={[styles.menuItemSubtitle, { color: theme.secondaryText }]}>
+            {notifSummary.enabled ? "Aktif" : "Kapalı"} • Kanal: {notifSummary.topic}
+            {notifSummary.workerActive ? " • Worker Bağlı" : ""}
+          </Text>
+        </View>
+        <Ionicons
+          name="chevron-forward"
+          size={18}
+          color={theme.secondaryText}
+        />
+      </TouchableOpacity>
 
       {menuSections.map((sec, sIdx) => (
         <View key={sIdx} style={styles.sectionContainer}>
@@ -506,6 +453,12 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 16,
   },
+  cardTopRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
   cardHeading: {
     fontSize: 13,
     fontWeight: "900",
@@ -547,37 +500,11 @@ const styles = StyleSheet.create({
     marginTop: 2,
     textAlign: "center",
   },
-  ntfyDesc: {
-    fontSize: 12,
-    lineHeight: 17,
-    marginBottom: 10,
-  },
-  ntfyInput: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    fontSize: 13,
-    marginBottom: 10,
-  },
-  ntfyButtonsRow: {
+  notifSummaryCard: {
     flexDirection: "row",
-    gap: 10,
-  },
-  ntfyPrimaryBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
     alignItems: "center",
-  },
-  ntfyBtnText: {
-    fontSize: 12,
-    fontWeight: "bold",
-  },
-  pushStatusText: {
-    marginTop: 8,
-    fontSize: 11,
-    fontWeight: "600",
+    padding: 14,
+    marginBottom: 18,
   },
   sectionContainer: {
     marginBottom: 18,

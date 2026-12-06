@@ -2,6 +2,7 @@ import { NewsCardSkeleton } from "@/components/ui/Skeleton";
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
 import { useNewsQuery } from "@/hooks/useSportsQueries";
+import { NewsData } from "@/types";
 import { openInAppUrl } from "@/utils/browser";
 import { triggerSelectionHaptic } from "@/utils/haptics";
 import { Image } from "expo-image";
@@ -9,6 +10,7 @@ import { Stack } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   FlatList,
+  Platform,
   RefreshControl,
   StyleSheet,
   Text,
@@ -28,6 +30,7 @@ const NEWS_CATEGORIES = [
 export default function HaberlerScreen() {
   const { theme, brand } = useAppTheme();
   const [selectedCategory, setSelectedCategory] = useState("TÜMÜ");
+  const [selectedSource, setSelectedSource] = useState("TÜMÜ");
   const [refreshing, setRefreshing] = useState(false);
 
   const { data: news = [], isLoading, refetch } = useNewsQuery();
@@ -42,12 +45,82 @@ export default function HaberlerScreen() {
     }
   }, [refetch]);
 
+  const availableSources = useMemo(() => {
+    const set = new Set<string>();
+    news.forEach((n) => {
+      if (n.source) set.add(n.source);
+    });
+    return ["TÜMÜ", ...Array.from(set)];
+  }, [news]);
+
   const filteredNews = useMemo(() => {
-    if (selectedCategory === "TÜMÜ") return news;
-    return news.filter((item) =>
-      item.category.toUpperCase().includes(selectedCategory),
-    );
-  }, [news, selectedCategory]);
+    return news.filter((item) => {
+      const catOk =
+        selectedCategory === "TÜMÜ" ||
+        item.category.toUpperCase().includes(selectedCategory);
+      const srcOk =
+        selectedSource === "TÜMÜ" || item.source === selectedSource;
+      return catOk && srcOk;
+    });
+  }, [news, selectedCategory, selectedSource]);
+
+  const renderNewsItem = useCallback(
+    ({ item }: { item: NewsData }) => (
+      <TouchableOpacity
+        style={[
+          styles.newsCard,
+          {
+            backgroundColor: theme.cardBackground,
+            borderColor: theme.border,
+          },
+        ]}
+        onPress={() => openInAppUrl(item.link)}
+        activeOpacity={0.78}
+      >
+        {item.image ? (
+          <Image
+            source={{ uri: item.image }}
+            style={styles.newsImage}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            transition={200}
+          />
+        ) : (
+          <View
+            style={[styles.newsImage, { backgroundColor: theme.placeholder }]}
+          />
+        )}
+        <View style={styles.newsContent}>
+          <View style={styles.newsMetaTop}>
+            <Text style={[styles.newsTag, { color: theme.accent }]}>
+              {item.category}
+            </Text>
+            {item.source ? (
+              <View
+                style={[styles.sourceChip, { backgroundColor: theme.badgeBg }]}
+              >
+                <Text
+                  style={[styles.sourceChipText, { color: theme.badgeText }]}
+                >
+                  {item.source}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <Text
+            style={[styles.newsTitle, { color: theme.text }]}
+            numberOfLines={2}
+          >
+            {item.title}
+          </Text>
+          <Text style={[styles.newsDate, { color: theme.secondaryText }]}>
+            {item.date}
+          </Text>
+        </View>
+      </TouchableOpacity>
+    ),
+    [theme],
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -66,7 +139,7 @@ export default function HaberlerScreen() {
           showsHorizontalScrollIndicator={false}
           data={NEWS_CATEGORIES}
           keyExtractor={(item) => item}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 10 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 }}
           renderItem={({ item }) => {
             const isActive = selectedCategory === item;
             return (
@@ -97,6 +170,46 @@ export default function HaberlerScreen() {
             );
           }}
         />
+        {availableSources.length > 2 && (
+          <FlatList
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            data={availableSources}
+            keyExtractor={(item) => `src-${item}`}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 9 }}
+            renderItem={({ item }) => {
+              const isActive = selectedSource === item;
+              return (
+                <TouchableOpacity
+                  style={[
+                    styles.sourceFilterPill,
+                    {
+                      backgroundColor: isActive
+                        ? brand.yellow
+                        : theme.surfaceSubtle,
+                      borderColor: isActive ? brand.yellow : theme.border,
+                    },
+                  ]}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    setSelectedSource(item);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.sourceFilterText,
+                      {
+                        color: isActive ? brand.navy : theme.secondaryText,
+                      },
+                    ]}
+                  >
+                    {item === "TÜMÜ" ? "Tüm Kaynaklar" : item}
+                  </Text>
+                </TouchableOpacity>
+              );
+            }}
+          />
+        )}
       </View>
 
       {loading ? (
@@ -112,6 +225,10 @@ export default function HaberlerScreen() {
           keyExtractor={(item, index) => `${item.id}-${index}`}
           contentContainerStyle={styles.listContainer}
           showsVerticalScrollIndicator={false}
+          initialNumToRender={10}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === "android"}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -120,55 +237,11 @@ export default function HaberlerScreen() {
               colors={[brand.navy, brand.yellow]}
             />
           }
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={[
-                styles.newsCard,
-                {
-                  backgroundColor: theme.cardBackground,
-                  borderColor: theme.border,
-                },
-              ]}
-              onPress={() => openInAppUrl(item.link)}
-              activeOpacity={0.75}
-            >
-              {item.image ? (
-                <Image
-                  source={{ uri: item.image }}
-                  style={styles.newsImage}
-                  contentFit="cover"
-                  transition={200}
-                />
-              ) : (
-                <View
-                  style={[
-                    styles.newsImage,
-                    { backgroundColor: theme.placeholder },
-                  ]}
-                />
-              )}
-              <View style={styles.newsContent}>
-                <Text style={[styles.newsTag, { color: theme.accent }]}>
-                  {item.category}
-                </Text>
-                <Text
-                  style={[styles.newsTitle, { color: theme.text }]}
-                  numberOfLines={2}
-                >
-                  {item.title}
-                </Text>
-                <Text
-                  style={[styles.newsDate, { color: theme.secondaryText }]}
-                >
-                  {item.date}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          )}
+          renderItem={renderNewsItem}
           ListEmptyComponent={
             <View style={styles.centerContainer}>
               <Text style={{ color: theme.secondaryText, fontSize: 14 }}>
-                Bu kategoride haber bulunamadı.
+                Bu filtrede haber bulunamadı.
               </Text>
             </View>
           }
@@ -196,6 +269,17 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "bold",
   },
+  sourceFilterPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginRight: 7,
+  },
+  sourceFilterText: {
+    fontSize: 10,
+    fontWeight: "700",
+  },
   centerContainer: {
     flex: 1,
     alignItems: "center",
@@ -214,17 +298,32 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   newsImage: {
-    width: 105,
-    height: 105,
+    width: 108,
+    height: 108,
   },
   newsContent: {
     flex: 1,
     padding: 12,
     justifyContent: "space-between",
   },
+  newsMetaTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
+  },
   newsTag: {
     fontSize: 10,
-    fontWeight: "bold",
+    fontWeight: "800",
+  },
+  sourceChip: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  sourceChipText: {
+    fontSize: 9,
+    fontWeight: "800",
   },
   newsTitle: {
     fontSize: 14,

@@ -14,12 +14,9 @@ function buildTvfSnapshotHtml(leagueFixture: unknown): string {
     },
     memo: { name: "league-detail" },
   });
-  const encoded = snapshotJson.replace(/"/g, "&quot;").replace(/&/g, "&amp;");
-  // Note: replace & before " or carefully encode in one pass:
   const safeEncoded = snapshotJson
     .replace(/&/g, "&amp;")
     .replace(/"/g, "&quot;");
-  void encoded;
   return `<!doctype html><html><body><div wire:snapshot="${safeEncoded}"></div></body></html>`;
 }
 

@@ -1,14 +1,20 @@
 import {
+  parseTbfRosterJson,
+  TBF_API_BASE,
+} from "@/features/matches/parsers/tbfBasketball";
+import {
   attachEuroLeagueStats,
   parseEspnFootballRoster,
   parseEuroLeagueClubPeople,
 } from "@/features/squads/parsers/athleteParsers";
-import { getEuroLeagueSeasonCode } from "@/services/fixtureService";
+import {
+  getEuroLeagueSeasonCode,
+  resolveTbfLeagueAndTeam,
+} from "@/services/fixtureService";
 import { Athlete, AthleteBranch } from "@/types";
-import { safeFetch } from "@/utils/safeFetch";
+import { safeFetch, safeFetchJson } from "@/utils/safeFetch";
 import { getJson, setJson } from "@/utils/storage";
 export const fallbackAthletes: Athlete[] = [
-  // FUTBOL A TAKIMI (2026-2027 SEZONU)
   {
     id: "f-31",
     number: 31,
@@ -416,7 +422,6 @@ export const fallbackAthletes: Athlete[] = [
     country: "Türkiye",
     branch: "Voleybol",
   },
-  // KADIN BASKETBOL (Fenerbahçe Opet)
   {
     id: "kb-10",
     number: 10,
@@ -480,7 +485,6 @@ export const fallbackAthletes: Athlete[] = [
     country: "Türkiye",
     branch: "Kadın Basketbol",
   },
-  // ERKEK VOLEYBOL (Fenerbahçe Medicana Erkek Voleybol)
   {
     id: "ev-1",
     number: 1,
@@ -535,7 +539,6 @@ export const fallbackAthletes: Athlete[] = [
     country: "Türkiye",
     branch: "Erkek Voleybol",
   },
-  // KADIN FUTBOL (Fenerbahçe Petrol Ofisi)
   {
     id: "kf-1",
     number: 1,
@@ -595,6 +598,7 @@ export const fallbackAthletes: Athlete[] = [
 export const LIVE_ROSTER_BRANCHES = new Set<AthleteBranch>([
   "Futbol",
   "Basketbol",
+  "Kadın Basketbol",
   "Voleybol",
 ]);
 
@@ -654,9 +658,7 @@ export const fetchAthletes = async (
           savePersistedRoster("Futbol", footballList);
         }
       }
-    } catch {
-      // ignore football live fetch error
-    }
+    } catch {}
 
     if (footballList.length === 0) {
       footballList = loadPersistedRoster("Futbol") || withSourceFallback("Futbol");
@@ -685,16 +687,27 @@ export const fetchAthletes = async (
           try {
             const statsJson = await statsRes.json();
             basketList = attachEuroLeagueStats(basketList, statsJson);
-          } catch {
-            // stats optional
-          }
+          } catch {}
         }
         if (basketList.length > 0) {
           savePersistedRoster("Basketbol", basketList);
         }
       }
-    } catch {
-      // fall through to secondary Wikipedia source
+    } catch {}
+
+    if (basketList.length === 0) {
+      try {
+        const resolved = await resolveTbfLeagueAndTeam("bsl");
+        if (resolved && resolved.teamProcessId) {
+          const tbfJson = await safeFetchJson<any>(
+            `${TBF_API_BASE}/Team/get-team-active-player-list-by-season-and-league?teamProcessId=${resolved.teamProcessId}&seasonId=${resolved.meta.seasonId}&leagueId=${resolved.meta.activityId}`,
+          );
+          basketList = parseTbfRosterJson(tbfJson, "Basketbol", "BSL");
+          if (basketList.length > 0) {
+            savePersistedRoster("Basketbol", basketList);
+          }
+        }
+      } catch {}
     }
 
     if (basketList.length === 0) {
@@ -745,9 +758,7 @@ export const fetchAthletes = async (
             savePersistedRoster("Basketbol", basketList);
           }
         }
-      } catch {
-        // fall through to persisted / season-list fallback
-      }
+      } catch {}
     }
 
     if (basketList.length === 0) {
@@ -755,6 +766,29 @@ export const fetchAthletes = async (
         loadPersistedRoster("Basketbol") || withSourceFallback("Basketbol");
     }
     list.push(...basketList);
+  }
+
+  if (branch === "Kadın Basketbol" || branch === "Tümü") {
+    let womenBasketList: Athlete[] = [];
+    try {
+      const resolved = await resolveTbfLeagueAndTeam("kbsl");
+      if (resolved && resolved.teamProcessId) {
+        const tbfJson = await safeFetchJson<any>(
+          `${TBF_API_BASE}/Team/get-team-active-player-list-by-season-and-league?teamProcessId=${resolved.teamProcessId}&seasonId=${resolved.meta.seasonId}&leagueId=${resolved.meta.activityId}`,
+        );
+        womenBasketList = parseTbfRosterJson(tbfJson, "Kadın Basketbol", "KBSL");
+        if (womenBasketList.length > 0) {
+          savePersistedRoster("Kadın Basketbol", womenBasketList);
+        }
+      }
+    } catch {}
+
+    if (womenBasketList.length === 0) {
+      womenBasketList =
+        loadPersistedRoster("Kadın Basketbol") ||
+        withSourceFallback("Kadın Basketbol");
+    }
+    list.push(...womenBasketList);
   }
 
   if (branch === "Voleybol" || branch === "Tümü") {
@@ -811,9 +845,7 @@ export const fetchAthletes = async (
           savePersistedRoster("Voleybol", volleyList);
         }
       }
-    } catch {
-      // ignore wiki fetch failure
-    }
+    } catch {}
 
     if (volleyList.length === 0) {
       volleyList =
@@ -822,11 +854,7 @@ export const fetchAthletes = async (
     list.push(...volleyList);
   }
 
-  const extraBranches: AthleteBranch[] = [
-    "Kadın Basketbol",
-    "Erkek Voleybol",
-    "Kadın Futbol",
-  ];
+  const extraBranches: AthleteBranch[] = ["Erkek Voleybol", "Kadın Futbol"];
   for (const eb of extraBranches) {
     if (branch === eb || branch === "Tümü") {
       list.push(...withSourceFallback(eb));

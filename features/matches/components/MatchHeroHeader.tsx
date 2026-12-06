@@ -8,10 +8,10 @@ import {
 import { MatchDetailData } from "@/types";
 import { triggerLightHaptic, triggerSuccessHaptic } from "@/utils/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useState } from "react";
 import {
-  Image,
   Share,
   StyleSheet,
   Text,
@@ -71,9 +71,7 @@ export function MatchHeroHeader({
     const msg = `${statusLabel} ${match.homeTeam} ${scorePart} ${match.awayTeam}\n🏆 ${match.competition}\n📍 ${match.stadium}\n💛💙 Fenerbahçe 1907`;
     try {
       await Share.share({ message: msg });
-    } catch {
-      // ignore share cancel
-    }
+    } catch {}
   };
 
   return (
@@ -88,6 +86,8 @@ export function MatchHeroHeader({
           uri: "https://media.fenerbahce.org/getmedia/5c3702c2-d352-45e3-b09e-7341857c50be/stad.jpg",
         }}
         style={styles.heroBackground}
+        contentFit="cover"
+        cachePolicy="memory-disk"
       />
       <LinearGradient
         colors={["rgba(4, 21, 46, 0.72)", "rgba(7, 33, 70, 0.94)"]}

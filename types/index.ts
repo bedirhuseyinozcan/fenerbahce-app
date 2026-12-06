@@ -71,6 +71,8 @@ export interface NewsData {
   image: string;
   date: string;
   category: string;
+  source?: string;
+  publishedAtMs?: number;
 }
 
 export interface TeamStanding {
@@ -177,6 +179,7 @@ export interface MatchMomentum {
 export interface MatchDetailData extends MatchData {
   status: "upcoming" | "live" | "finished";
   referee?: string;
+  broadcastChannel?: string;
   quarterScores?: string[];
   events: MatchEvent[];
   homeLineup: Lineup;
@@ -209,6 +212,7 @@ export type AthleteCategory =
 export type AthleteDataSource =
   | "espn"
   | "euroleague"
+  | "tbf"
   | "wikipedia"
   | "season-list";
 

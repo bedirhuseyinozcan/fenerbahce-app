@@ -87,9 +87,7 @@ export default function TarihArsiviScreen() {
         title: ev.title,
         message: `📜 Tarihte Fenerbahçe (${formatEventDate(ev)})\n${ev.title}\n${ev.description}${scorePart} 💛💙`,
       });
-    } catch {
-      // ignore cancelled share
-    }
+    } catch {}
   };
 
   return (

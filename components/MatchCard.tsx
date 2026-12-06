@@ -4,7 +4,7 @@ import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
 import { resolveMatchStatus } from "@/services/fixtureService";
 import { MatchStatus } from "@/types";
-import React from "react";
+import React, { memo } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 interface MatchCardProps {
@@ -27,7 +27,7 @@ interface MatchCardProps {
   onPress?: () => void;
 }
 
-export default function MatchCard({
+const MatchCard = memo(function MatchCard({
   homeTeam,
   homeLogo,
   homeScore,
@@ -63,7 +63,7 @@ export default function MatchCard({
         styles.card,
         {
           backgroundColor: theme.cardBackground,
-          width: isFullWidth ? "100%" : 284,
+          width: isFullWidth ? "100%" : 288,
           marginRight: isFullWidth ? 0 : 14,
           borderColor: isLive ? brand.liveRed : theme.border,
           borderWidth: isLive ? 1.5 : 1,
@@ -114,24 +114,31 @@ export default function MatchCard({
 
         <View style={styles.matchInfo}>
           {hasScore ? (
-            <Text
+            <View
               style={[
-                styles.timeText,
-                styles.tabularNumbers,
+                styles.scoreChip,
                 {
-                  color: isLive ? brand.liveRed : theme.text,
-                  fontSize: 24,
-                  letterSpacing: 1,
+                  backgroundColor: isLive
+                    ? `${brand.liveRed}18`
+                    : theme.surfaceSubtle,
                 },
               ]}
-              numberOfLines={1}
             >
-              {homeScore ?? "0"} - {awayScore ?? "0"}
-            </Text>
+              <Text
+                style={[
+                  styles.scoreValueText,
+                  styles.tabularNumbers,
+                  { color: isLive ? brand.liveRed : theme.text },
+                ]}
+                numberOfLines={1}
+              >
+                {homeScore ?? "0"} - {awayScore ?? "0"}
+              </Text>
+            </View>
           ) : (
             <>
               <Text
-                style={[styles.dateText, { color: theme.text }]}
+                style={[styles.dateText, { color: theme.secondaryText }]}
                 numberOfLines={2}
               >
                 {date}
@@ -151,7 +158,7 @@ export default function MatchCard({
           <Text
             style={[
               styles.stadiumText,
-              { color: theme.secondaryText, marginTop: 4 },
+              { color: theme.secondaryText, marginTop: 5 },
             ]}
             numberOfLines={2}
           >
@@ -184,7 +191,9 @@ export default function MatchCard({
       </View>
     </TouchableOpacity>
   );
-}
+});
+
+export default MatchCard;
 
 const styles = StyleSheet.create({
   card: {
@@ -248,13 +257,24 @@ const styles = StyleSheet.create({
   },
   teamName: {
     fontSize: 11,
-    fontWeight: "600",
+    fontWeight: "700",
     textAlign: "center",
   },
   matchInfo: {
-    flex: 1.2,
+    flex: 1.25,
     alignItems: "center",
     paddingHorizontal: 4,
+  },
+  scoreChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  scoreValueText: {
+    fontSize: 22,
+    fontWeight: "900",
+    letterSpacing: 1,
+    textAlign: "center",
   },
   dateText: {
     fontSize: 10,

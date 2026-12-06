@@ -118,9 +118,7 @@ export function AnthemPlayerProvider({
       try {
         player.replace(song.audioUrl);
         player.play();
-      } catch {
-        // ignore audio errors in non-browser contexts
-      }
+      } catch {}
     },
     [player],
   );
@@ -334,9 +332,6 @@ export function AnthemPlayerProvider({
   );
 }
 
-/**
- * Accesses the shared app-wide anthem audio player state and controls.
- */
 export function useAnthemPlayer(): AnthemPlayerContextValue {
   const ctx = useContext(AnthemPlayerContext);
   if (!ctx) {

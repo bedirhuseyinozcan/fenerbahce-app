@@ -1,12 +1,5 @@
 const CLOUD_NAME = "jrfrokt7";
 
-/**
- * Cloudinary üzerinden optimize edilmiş (Lazy Load ve Caching için uygun) görsel URL'si üretir.
- * @param publicId Görselin Cloudinary'deki ID'si veya yolu (örn: "logos/fenerbahce")
- * @param width İstenilen genişlik
- * @param height İstenilen yükseklik
- * @returns Hazır CDN linki
- */
 export const getCloudinaryUrl = (
   publicId: string,
   width?: number,

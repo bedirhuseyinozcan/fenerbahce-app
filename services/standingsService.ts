@@ -1,13 +1,23 @@
-import { getEuroLeagueSeasonCode } from "@/services/fixtureService";
+import {
+  parseTbfStandingsJson,
+  TBF_API_BASE,
+  TbfCompetitionPrefix,
+} from "@/features/matches/parsers/tbfBasketball";
+import {
+  getEuroLeagueSeasonCode,
+  resolveTbfLeagueAndTeam,
+} from "@/services/fixtureService";
 import { TeamStanding } from "@/types";
-import { safeFetch } from "@/utils/safeFetch";
+import { safeFetch, safeFetchJson } from "@/utils/safeFetch";
 import { getJson, setJson } from "@/utils/storage";
 
 export type StandingsLeagueKey =
   | "superlig"
   | "champions"
   | "europa"
-  | "euroleague";
+  | "euroleague"
+  | "bsl"
+  | "kbsl";
 
 const standingsCache = new Map<
   StandingsLeagueKey,
@@ -18,7 +28,7 @@ const CACHE_TTL_MS = 60 * 1000;
 function loadPersistedStandings(
   league: StandingsLeagueKey,
 ): TeamStanding[] | null {
-  const parsed = getJson<TeamStanding[]>(`fb_standings_v6_${league}`);
+  const parsed = getJson<TeamStanding[]>(`fb_standings_v7_${league}`);
   return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
 }
 
@@ -27,7 +37,7 @@ function savePersistedStandings(
   data: TeamStanding[],
 ): void {
   if (!Array.isArray(data) || data.length === 0) return;
-  setJson(`fb_standings_v6_${league}`, data);
+  setJson(`fb_standings_v7_${league}`, data);
 }
 
 export function getCachedStandingsSync(
@@ -44,7 +54,7 @@ export function getCachedStandingsSync(
 }
 
 function normalizeTurkishTeamName(rawName: string): string {
-  let teamName = rawName || "Takım";
+  const teamName = rawName || "Takım";
   if (teamName.toLowerCase().includes("fenerbah")) return "Fenerbahçe";
   if (teamName === "Besiktas") return "Beşiktaş";
   if (teamName.includes("Basaksehir")) return "Başakşehir FK";
@@ -220,9 +230,7 @@ async function fetchEuroLeagueStandingsFromGames(): Promise<TeamStanding[]> {
 
     const sorted = Array.from(map.values()).sort((a, b) => {
       if (b.win !== a.win) return b.win - a.win;
-      const diffA = a.pf - a.pa;
-      const diffB = b.pf - b.pa;
-      return diffB - diffA;
+      return b.pf - b.pa - (a.pf - a.pa);
     });
 
     return sorted.map((t, idx) => ({
@@ -241,6 +249,22 @@ async function fetchEuroLeagueStandingsFromGames(): Promise<TeamStanding[]> {
     }));
   } catch (err) {
     console.warn("EuroLeague puan durumu hesaplanamadı:", err);
+    return [];
+  }
+}
+
+async function fetchTbfStandings(
+  prefix: TbfCompetitionPrefix,
+): Promise<TeamStanding[]> {
+  try {
+    const resolved = await resolveTbfLeagueAndTeam(prefix);
+    if (!resolved) return [];
+    const json = await safeFetchJson<any>(
+      `${TBF_API_BASE}/League/get-standings-table?leagueId=${resolved.meta.activityId}&seasonId=${resolved.meta.seasonId}`,
+    );
+    return parseTbfStandingsJson(json, prefix === "kbsl").standings;
+  } catch (err) {
+    console.warn(`TBF ${prefix.toUpperCase()} puan durumu çekilemedi:`, err);
     return [];
   }
 }
@@ -264,6 +288,10 @@ export const fetchStandingsByLeague = async (
       result = await fetchEspnStandingsBySlug("uefa.europa");
     } else if (league === "euroleague") {
       result = await fetchEuroLeagueStandingsFromGames();
+    } else if (league === "bsl") {
+      result = await fetchTbfStandings("bsl");
+    } else if (league === "kbsl") {
+      result = await fetchTbfStandings("kbsl");
     }
 
     if (result && result.length > 0) {

@@ -111,9 +111,7 @@ function AutoNotificationSync() {
           await registerDeviceWithWorker(prefs, token);
           markAutoNotificationSyncDone();
         }
-      } catch {
-        // non-blocking auto sync
-      }
+      } catch {}
     })();
   }, [matches]);
 

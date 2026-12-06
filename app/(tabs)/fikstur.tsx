@@ -11,6 +11,7 @@ import { useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   FlatList,
+  Platform,
   RefreshControl,
   StyleSheet,
   Text,
@@ -20,6 +21,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const BRANCHES = ["Tümü", "Futbol", "Basketbol", "Voleybol"];
+const BASKETBALL_SUBFILTERS: { key: string; label: string }[] = [
+  { key: "all", label: "Tüm Ligler" },
+  { key: "euroleague", label: "EuroLeague" },
+  { key: "bsl", label: "BSL (Erkek)" },
+  { key: "kbsl", label: "KBSL (Kadın)" },
+];
 
 export default function FiksturScreen() {
   const router = useRouter();
@@ -27,6 +34,7 @@ export default function FiksturScreen() {
   const insets = useSafeAreaInsets();
 
   const [selectedBranch, setSelectedBranch] = useState("Tümü");
+  const [basketSubFilter, setBasketSubFilter] = useState("all");
   const [statusTab, setStatusTab] = useState<"upcoming" | "past">("upcoming");
   const [refreshing, setRefreshing] = useState(false);
 
@@ -47,40 +55,70 @@ export default function FiksturScreen() {
     return st === "live" || st === "upcoming";
   };
 
+  const matchesBranchAndSub = useCallback(
+    (m: MatchData) => {
+      if (selectedBranch !== "Tümü" && m.branch !== selectedBranch) return false;
+      if (selectedBranch === "Basketbol" && basketSubFilter !== "all") {
+        if (basketSubFilter === "euroleague") {
+          return m.id.startsWith("el-") || m.leagueSlug === "euroleague";
+        }
+        return m.leagueSlug === basketSubFilter;
+      }
+      return true;
+    },
+    [selectedBranch, basketSubFilter],
+  );
+
   const hasLiveInSelectedBranch = useMemo(() => {
     return matches.some(
-      (m) =>
-        (selectedBranch === "Tümü" || m.branch === selectedBranch) &&
-        resolveMatchStatus(m) === "live",
+      (m) => matchesBranchAndSub(m) && resolveMatchStatus(m) === "live",
     );
-  }, [matches, selectedBranch]);
+  }, [matches, matchesBranchAndSub]);
 
   const upcomingCount = useMemo(() => {
-    return matches.filter(
-      (m) =>
-        (selectedBranch === "Tümü" || m.branch === selectedBranch) &&
-        isLiveOrUpcoming(m),
-    ).length;
-  }, [matches, selectedBranch]);
+    return matches.filter((m) => matchesBranchAndSub(m) && isLiveOrUpcoming(m))
+      .length;
+  }, [matches, matchesBranchAndSub]);
 
   const pastCount = useMemo(() => {
-    return matches.filter(
-      (m) =>
-        (selectedBranch === "Tümü" || m.branch === selectedBranch) &&
-        !isLiveOrUpcoming(m),
-    ).length;
-  }, [matches, selectedBranch]);
+    return matches.filter((m) => matchesBranchAndSub(m) && !isLiveOrUpcoming(m))
+      .length;
+  }, [matches, matchesBranchAndSub]);
 
   const filteredMatches = useMemo(() => {
     return matches.filter((match) => {
-      const matchBranch =
-        selectedBranch === "Tümü" || match.branch === selectedBranch;
+      if (!matchesBranchAndSub(match)) return false;
       const upcomingOrLive = isLiveOrUpcoming(match);
-      const matchStatus =
-        statusTab === "upcoming" ? upcomingOrLive : !upcomingOrLive;
-      return matchBranch && matchStatus;
+      return statusTab === "upcoming" ? upcomingOrLive : !upcomingOrLive;
     });
-  }, [matches, selectedBranch, statusTab]);
+  }, [matches, matchesBranchAndSub, statusTab]);
+
+  const renderMatchItem = useCallback(
+    ({ item }: { item: MatchData }) => (
+      <View style={styles.cardWrapper}>
+        <MatchCard
+          id={item.id}
+          branch={item.branch}
+          competition={item.competition}
+          round={item.round}
+          homeTeam={item.homeTeam}
+          homeLogo={item.homeLogo}
+          homeScore={item.homeScore}
+          awayTeam={item.awayTeam}
+          awayLogo={item.awayLogo}
+          awayScore={item.awayScore}
+          date={item.date}
+          time={item.time}
+          stadium={item.stadium}
+          status={item.status}
+          liveClock={item.liveClock}
+          isFullWidth={true}
+          onPress={() => router.push(`/mac/${item.id}` as any)}
+        />
+      </View>
+    ),
+    [router],
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -176,6 +214,7 @@ export default function FiksturScreen() {
                 onPress={() => {
                   triggerSelectionHaptic();
                   setSelectedBranch(item);
+                  if (item !== "Basketbol") setBasketSubFilter("all");
                 }}
               >
                 <Text
@@ -201,6 +240,49 @@ export default function FiksturScreen() {
         />
       </View>
 
+      {selectedBranch === "Basketbol" && (
+        <View style={styles.subFilterContainer}>
+          <FlatList
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            data={BASKETBALL_SUBFILTERS}
+            keyExtractor={(item) => item.key}
+            contentContainerStyle={{ paddingHorizontal: 16 }}
+            renderItem={({ item }) => {
+              const isActive = basketSubFilter === item.key;
+              return (
+                <TouchableOpacity
+                  style={[
+                    styles.subFilterPill,
+                    {
+                      backgroundColor: isActive
+                        ? brand.navy
+                        : theme.surfaceSubtle,
+                      borderColor: isActive ? brand.yellow : theme.border,
+                    },
+                  ]}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    setBasketSubFilter(item.key);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.subFilterText,
+                      {
+                        color: isActive ? brand.yellow : theme.secondaryText,
+                      },
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            }}
+          />
+        </View>
+      )}
+
       {loading ? (
         <View style={styles.skeletonList}>
           <MatchCardSkeleton fullWidth />
@@ -216,6 +298,10 @@ export default function FiksturScreen() {
             { paddingBottom: insets.bottom + 20 },
           ]}
           showsVerticalScrollIndicator={false}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === "android"}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -224,29 +310,7 @@ export default function FiksturScreen() {
               colors={[brand.navy, brand.yellow]}
             />
           }
-          renderItem={({ item }) => (
-            <View style={styles.cardWrapper}>
-              <MatchCard
-                id={item.id}
-                branch={item.branch}
-                competition={item.competition}
-                round={item.round}
-                homeTeam={item.homeTeam}
-                homeLogo={item.homeLogo}
-                homeScore={item.homeScore}
-                awayTeam={item.awayTeam}
-                awayLogo={item.awayLogo}
-                awayScore={item.awayScore}
-                date={item.date}
-                time={item.time}
-                stadium={item.stadium}
-                status={item.status}
-                liveClock={item.liveClock}
-                isFullWidth={true}
-                onPress={() => router.push(`/mac/${item.id}` as any)}
-              />
-            </View>
-          )}
+          renderItem={renderMatchItem}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Text style={{ fontSize: 32, marginBottom: 8 }}>📅</Text>
@@ -305,6 +369,20 @@ const styles = StyleSheet.create({
   },
   filterText: {
     fontSize: 13,
+  },
+  subFilterContainer: {
+    paddingBottom: 8,
+  },
+  subFilterPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginRight: 8,
+  },
+  subFilterText: {
+    fontSize: 11,
+    fontWeight: "700",
   },
   skeletonList: {
     paddingHorizontal: 16,

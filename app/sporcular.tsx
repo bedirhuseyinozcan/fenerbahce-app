@@ -51,11 +51,13 @@ export default function SporcularScreen() {
       ? "● Canlı Kaynak: ESPN"
       : loadedSource === "euroleague"
         ? "● Canlı Kaynak: EuroLeague"
-        : loadedSource === "wikipedia"
-          ? "● Canlı Kaynak: Wikipedia"
-          : LIVE_ROSTER_BRANCHES.has(selectedBranch)
-            ? "● Canlı Kaynak"
-            : "📋 Sezon Listesi";
+        : loadedSource === "tbf"
+          ? "● Canlı Kaynak: TBF"
+          : loadedSource === "wikipedia"
+            ? "● Canlı Kaynak: Wikipedia"
+            : LIVE_ROSTER_BRANCHES.has(selectedBranch)
+              ? "● Canlı Kaynak"
+              : "📋 Sezon Listesi";
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

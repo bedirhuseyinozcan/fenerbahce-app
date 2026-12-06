@@ -192,9 +192,7 @@ export default function TahminLigiScreen() {
         title: "Fenerbahçe Arkadaş Tahmin Ligi",
         message,
       });
-    } catch {
-      // Kullanıcı iptal ettiyse veya tarayıcı Share API'si kısıtlıysa sessizce yoksay
-    }
+    } catch {}
   };
 
   return (
@@ -220,7 +218,6 @@ export default function TahminLigiScreen() {
         }}
       />
 
-      {/* 1. PROFİL VE ODA KARTI */}
       <View
         style={[
           styles.card,
@@ -321,7 +318,6 @@ export default function TahminLigiScreen() {
         ) : null}
       </View>
 
-      {/* 2. WORKER BAĞLANTI DURUMU */}
       <View
         style={[
           styles.bannerCard,
@@ -367,7 +363,6 @@ export default function TahminLigiScreen() {
         )}
       </View>
 
-      {/* 3. LİDERLİK TABLOSU */}
       <View
         style={[
           styles.card,
@@ -443,7 +438,6 @@ export default function TahminLigiScreen() {
         })}
       </View>
 
-      {/* 4. SIRADAKİ MAÇLAR (HIZLI TAHMİN) */}
       <View
         style={[
           styles.card,
@@ -513,7 +507,6 @@ export default function TahminLigiScreen() {
         )}
       </View>
 
-      {/* 5. GEÇMİŞ TAHMİN KARNEM */}
       <View
         style={[
           styles.card,

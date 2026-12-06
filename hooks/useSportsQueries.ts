@@ -5,24 +5,42 @@ import {
 import {
   fetchFixtures,
   getCachedFixturesSync,
+  isMatchInActiveWindow,
   resolveMatchStatus,
 } from "@/services/fixtureService";
 import {
   getInstantMatchPreview,
   getMatchDetail,
 } from "@/services/matchDetailService";
-import { fetchNews } from "@/services/newsService";
+import { fetchNews, getCachedNewsSync } from "@/services/newsService";
 import {
   fetchStandingsByLeague,
   getCachedStandingsSync,
   StandingsLeagueKey,
 } from "@/services/standingsService";
 import { fetchKadikoyWeather } from "@/services/weatherService";
-import { AthleteBranch, MatchDetailData } from "@/types";
+import { AthleteBranch, MatchData, MatchDetailData } from "@/types";
 import { useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
 
 const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+
+export function computeFixturesPollingInterval(
+  list: MatchData[] | undefined,
+  isFocused: boolean,
+  nowMs: number = Date.now(),
+): number | false {
+  if (!isFocused || !Array.isArray(list) || list.length === 0) return false;
+  const hasLive = list.some((m) => resolveMatchStatus(m) === "live");
+  if (hasLive) return 15_000;
+  const hasActiveWindow = list.some(
+    (m) =>
+      resolveMatchStatus(m) !== "finished" &&
+      isMatchInActiveWindow(m.rawDate, nowMs),
+  );
+  if (hasActiveWindow) return 30_000;
+  return false;
+}
 
 export function useFixturesQuery() {
   const isFocused = useIsFocused();
@@ -32,13 +50,8 @@ export function useFixturesQuery() {
     queryFn: () => fetchFixtures(true),
     initialData: () => getCachedFixturesSync() ?? undefined,
     initialDataUpdatedAt: 0,
-    refetchInterval: (query) => {
-      if (!isFocused) return false;
-      const list = query.state.data;
-      const hasLive =
-        Array.isArray(list) && list.some((m) => m.status === "live");
-      return hasLive ? 20_000 : false;
-    },
+    refetchInterval: (query) =>
+      computeFixturesPollingInterval(query.state.data, isFocused),
   });
 }
 
@@ -58,7 +71,7 @@ export function useMatchDetailQuery(matchId: string) {
       if (status === "upcoming" && data.rawDate) {
         const diff = new Date(data.rawDate).getTime() - Date.now();
         if (!isNaN(diff) && diff > -TWO_HOURS_MS && diff < TWO_HOURS_MS) {
-          return 60_000;
+          return 30_000;
         }
       }
       return false;
@@ -80,6 +93,8 @@ export function useNewsQuery() {
   return useQuery({
     queryKey: ["news"],
     queryFn: () => fetchNews(true),
+    initialData: () => getCachedNewsSync() ?? undefined,
+    initialDataUpdatedAt: 0,
     staleTime: 2 * 60_000,
   });
 }

@@ -313,9 +313,7 @@ function getIstanbulDayMonth(now: Date): { day: number; month: number } {
     if (Number.isFinite(day) && Number.isFinite(month)) {
       return { day, month };
     }
-  } catch {
-    // fallback below
-  }
+  } catch {}
   return { day: now.getDate(), month: now.getMonth() + 1 };
 }
 

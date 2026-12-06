@@ -128,33 +128,49 @@ async function discoverActiveMatches(): Promise<WatchTargetMeta[]> {
   ];
   await Promise.all(
     leagues.map(async (slug) => {
-      try {
-        const res = await fetch(
-          `https://site.web.api.espn.com/apis/site/v2/sports/soccer/${slug}/teams/436/schedule`,
-        );
-        if (!res.ok) return;
-        const json: any = await res.json();
-        const events = Array.isArray(json.events) ? json.events : [];
-        for (const ev of events) {
-          const comp = ev.competitions?.[0];
-          if (!comp) continue;
-          const state = comp.status?.type?.state;
-          const startMs = new Date(comp.date).getTime();
-          if (
-            state === "in" ||
-            (state === "pre" &&
-              !isNaN(startMs) &&
-              startMs - nowMs <= windowMs &&
-              startMs - nowMs >= -windowMs * 3)
-          ) {
-            targets.push({
-              matchId: String(ev.id),
-              branch: "Futbol",
-              leagueSlug: slug,
-            });
+      const seen = new Set<string>();
+      const endpoints = [
+        `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard`,
+        `https://site.web.api.espn.com/apis/site/v2/sports/soccer/${slug}/teams/436/schedule`,
+      ];
+      for (const ep of endpoints) {
+        try {
+          const res = await fetch(ep);
+          if (!res.ok) continue;
+          const json: any = await res.json();
+          const events = Array.isArray(json.events) ? json.events : [];
+          for (const ev of events) {
+            const matchId = String(ev.id || "");
+            if (!matchId || seen.has(matchId)) continue;
+            const comp = ev.competitions?.[0];
+            if (!comp) continue;
+            const hasFb = (comp.competitors || []).some(
+              (c: any) =>
+                String(c.team?.id) === "436" ||
+                String(c.team?.displayName || "")
+                  .toLowerCase()
+                  .includes("fenerbah"),
+            );
+            if (!hasFb) continue;
+            const state = comp.status?.type?.state;
+            const startMs = new Date(comp.date).getTime();
+            if (
+              state === "in" ||
+              (state === "pre" &&
+                !isNaN(startMs) &&
+                startMs - nowMs <= windowMs &&
+                startMs - nowMs >= -windowMs * 3)
+            ) {
+              seen.add(matchId);
+              targets.push({
+                matchId,
+                branch: "Futbol",
+                leagueSlug: slug,
+              });
+            }
           }
-        }
-      } catch {}
+        } catch {}
+      }
     }),
   );
 

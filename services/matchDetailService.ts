@@ -10,6 +10,13 @@ import {
   resolveLineupCollisions,
 } from "@/features/matches/parsers/pitchLayout";
 import {
+  buildBasketballLineup,
+  buildBasketballTeamStats,
+  formatTbfNameTr,
+  isFenerbahceTeamName,
+  TBF_API_BASE,
+} from "@/features/matches/parsers/tbfBasketball";
+import {
   fetchFixtures,
   formatIstanbulDate,
   formatIstanbulTime,
@@ -26,9 +33,11 @@ import {
   MatchDetailData,
   MatchEvent,
   MatchStat,
+  MatchStatus,
   Player,
 } from "@/types";
-import { safeFetch } from "@/utils/safeFetch";
+import { parseIstanbulLocalIsoToUtc } from "@/utils/dateTime";
+import { safeFetch, safeFetchJson } from "@/utils/safeFetch";
 
 function extractScore(
   compParticipant: any,
@@ -84,6 +93,66 @@ export function getInstantMatchPreview(
   };
 }
 
+function buildEuroLeagueBoxscoreStats(
+  homeTeamStats: any,
+  awayTeamStats: any,
+): MatchStat[] {
+  if (!homeTeamStats || !awayTeamStats) return [];
+  const h = homeTeamStats.totr || homeTeamStats.Total || {};
+  const a = awayTeamStats.totr || awayTeamStats.Total || {};
+  const stats: MatchStat[] = [];
+
+  const pushNum = (label: string, hv: number, av: number, hd?: string, ad?: string) => {
+    if (!Number.isFinite(hv) || !Number.isFinite(av)) return;
+    if (hv === 0 && av === 0 && !hd && !ad) return;
+    const total = hv + av;
+    stats.push({
+      label,
+      homeValue: hd ?? String(hv),
+      awayValue: ad ?? String(av),
+      homePercentage: total > 0 ? Math.round((hv / total) * 100) : 50,
+    });
+  };
+
+  const fg2H = Number(h.FieldGoalsMade2 ?? 0);
+  const fg2HA = Number(h.FieldGoalsAttempted2 ?? 0);
+  const fg2A = Number(a.FieldGoalsMade2 ?? 0);
+  const fg2AA = Number(a.FieldGoalsAttempted2 ?? 0);
+  if (fg2HA > 0 || fg2AA > 0) {
+    const pctH = fg2HA > 0 ? Math.round((fg2H / fg2HA) * 100) : 0;
+    const pctA = fg2AA > 0 ? Math.round((fg2A / fg2AA) * 100) : 0;
+    pushNum("2 Sayı İsabeti", pctH, pctA, `${fg2H}/${fg2HA} (%${pctH})`, `${fg2A}/${fg2AA} (%${pctA})`);
+  }
+
+  const fg3H = Number(h.FieldGoalsMade3 ?? 0);
+  const fg3HA = Number(h.FieldGoalsAttempted3 ?? 0);
+  const fg3A = Number(a.FieldGoalsMade3 ?? 0);
+  const fg3AA = Number(a.FieldGoalsAttempted3 ?? 0);
+  if (fg3HA > 0 || fg3AA > 0) {
+    const pctH = fg3HA > 0 ? Math.round((fg3H / fg3HA) * 100) : 0;
+    const pctA = fg3AA > 0 ? Math.round((fg3A / fg3AA) * 100) : 0;
+    pushNum("3 Sayı İsabeti", pctH, pctA, `${fg3H}/${fg3HA} (%${pctH})`, `${fg3A}/${fg3AA} (%${pctA})`);
+  }
+
+  const ftH = Number(h.FreeThrowsMade ?? 0);
+  const ftHA = Number(h.FreeThrowsAttempted ?? 0);
+  const ftA = Number(a.FreeThrowsMade ?? 0);
+  const ftAA = Number(a.FreeThrowsAttempted ?? 0);
+  if (ftHA > 0 || ftAA > 0) {
+    const pctH = ftHA > 0 ? Math.round((ftH / ftHA) * 100) : 0;
+    const pctA = ftAA > 0 ? Math.round((ftA / ftAA) * 100) : 0;
+    pushNum("Serbest Atış", pctH, pctA, `${ftH}/${ftHA} (%${pctH})`, `${ftA}/${ftAA} (%${pctA})`);
+  }
+
+  pushNum("Toplam Ribaund", Number(h.TotalRebounds ?? 0), Number(a.TotalRebounds ?? 0));
+  pushNum("Asist", Number(h.Assistances ?? 0), Number(a.Assistances ?? 0));
+  pushNum("Top Çalma", Number(h.Steals ?? 0), Number(a.Steals ?? 0));
+  pushNum("Blok", Number(h.BlocksFavour ?? 0), Number(a.BlocksFavour ?? 0));
+  pushNum("Top Kaybı", Number(h.Turnovers ?? 0), Number(a.Turnovers ?? 0));
+
+  return stats;
+}
+
 export const getMatchDetail = async (
   matchId: string,
   forceRefresh: boolean = false,
@@ -104,9 +173,7 @@ export const getMatchDetail = async (
     try {
       fixturesList = await fetchFixtures();
       cachedMatch = fixturesList.find((f) => f.id === matchId) || null;
-    } catch {
-      // ignore
-    }
+    } catch {}
   }
 
   try {
@@ -160,7 +227,7 @@ export const getMatchDetail = async (
               ? (extractScore(awayComp, cachedMatch?.awayScore) ?? "0")
               : null;
 
-            const status: "upcoming" | "live" | "finished" = isLive
+            const status: MatchStatus = isLive
               ? "live"
               : isCompleted
                 ? "finished"
@@ -490,157 +557,328 @@ export const getMatchDetail = async (
       }
     }
 
+    if (matchId.startsWith("tbf-")) {
+      const tbfNumericId = matchId.replace("tbf-", "");
+      try {
+        const [headerJson, statJson] = await Promise.all([
+          safeFetchJson<any>(`${TBF_API_BASE}/Match/mac-header?matchId=${tbfNumericId}`),
+          safeFetchJson<any>(`${TBF_API_BASE}/Match/mac-istatistik?matchId=${tbfNumericId}`),
+        ]);
+
+        const hData = headerJson?.data;
+        if (hData) {
+          const isWomen =
+            String(hData.faaliyetAdi || "").toLowerCase().includes("kbsl") ||
+            cachedMatch?.leagueSlug === "kbsl";
+          const rawHomeName = String(hData.homeTeam?.teamName || cachedMatch?.homeTeam || "Ev Sahibi");
+          const rawAwayName = String(hData.awayTeam?.teamName || cachedMatch?.awayTeam || "Deplasman");
+          const isFBHome = isFenerbahceTeamName(rawHomeName);
+          const isFBAway = isFenerbahceTeamName(rawAwayName);
+
+          const homeTeam = formatTbfNameTr(rawHomeName, isWomen);
+          const awayTeam = formatTbfNameTr(rawAwayName, isWomen);
+          const homeLogo = isFBHome ? "fener.png" : hData.homeTeam?.logo || cachedMatch?.homeLogo;
+          const awayLogo = isFBAway ? "fener.png" : hData.awayTeam?.logo || cachedMatch?.awayLogo;
+
+          const statusText = String(hData.matchStatus || "").toLocaleLowerCase("tr-TR");
+          const isLive =
+            statusText.includes("canlı") ||
+            statusText.includes("oynanıyor") ||
+            hData.matchStatusId === 2;
+          const isFinished =
+            !isLive && (statusText.includes("oynandı") || hData.matchStatusId === 1);
+          const hasScore = isLive || isFinished;
+
+          const homeScore = hasScore
+            ? String(hData.homeTeamScore ?? cachedMatch?.homeScore ?? "0")
+            : null;
+          const awayScore = hasScore
+            ? String(hData.awayTeamScore ?? cachedMatch?.awayScore ?? "0")
+            : null;
+
+          const rawDate = parseIstanbulLocalIsoToUtc(hData.matchDateTime) || cachedMatch?.rawDate;
+          const dateObj = rawDate ? new Date(rawDate) : new Date(NaN);
+          const dateStr = formatIstanbulDate(dateObj);
+          const timeStr = formatIstanbulTime(dateObj);
+
+          const sData = statJson?.data;
+          const homeLineup = sData
+            ? buildBasketballLineup(
+                Array.isArray(sData.homeTopFive) ? sData.homeTopFive : [],
+                Array.isArray(sData.homeBenchPlayers) ? sData.homeBenchPlayers : [],
+                String(hData.homeTeam?.coachName || ""),
+              )
+            : getUnconfirmedLineup();
+          const awayLineup = sData
+            ? buildBasketballLineup(
+                Array.isArray(sData.awayTopFive) ? sData.awayTopFive : [],
+                Array.isArray(sData.awayBenchPlayers) ? sData.awayBenchPlayers : [],
+                String(hData.awayTeam?.coachName || ""),
+              )
+            : getUnconfirmedLineup();
+
+          const stats = sData
+            ? buildBasketballTeamStats(sData.homeTeamTotal, sData.awayTeamTotal)
+            : [];
+
+          const referees = [
+            hData.mainReferee,
+            hData.firstAssistantReferee,
+            hData.secondAssistantReferee,
+          ]
+            .filter(Boolean)
+            .map((r: string) => formatTbfNameTr(r))
+            .join(", ");
+
+          const tbfDetail: MatchDetailData = {
+            id: matchId,
+            branch: "Basketbol",
+            competition: isWomen
+              ? "Kadınlar Basketbol Süper Ligi"
+              : "Türkiye Sigorta BSL",
+            round: cachedMatch?.round || "Lig Maçı",
+            homeTeam,
+            homeLogo,
+            homeScore,
+            awayTeam,
+            awayLogo,
+            awayScore,
+            date: dateStr !== "Invalid Date" ? dateStr : cachedMatch?.date || "",
+            time: timeStr !== "Invalid Date" ? timeStr : cachedMatch?.time || "18:00",
+            rawDate,
+            stadium:
+              String(hData.location || "").trim() ||
+              cachedMatch?.stadium ||
+              "Ülker Spor ve Etkinlik Salonu",
+            status: isLive ? "live" : isFinished ? "finished" : "upcoming",
+            liveClock: isLive ? "CANLI" : undefined,
+            referee: referees || undefined,
+            broadcastChannel: String(hData.matchBroadcastChannel || "").trim() || undefined,
+            events: [],
+            homeLineup,
+            awayLineup,
+            stats,
+            commentary: [],
+            momentum: computeMatchMomentum(stats, []),
+          };
+
+          matchDetailCache.set(matchId, { data: tbfDetail, ts: Date.now() });
+          return tbfDetail;
+        }
+      } catch (err) {
+        console.warn("TBF match detail fetch error:", err);
+      }
+    }
+
     if (matchId.startsWith("el-")) {
       const gameCode = parseInt(matchId.replace("el-", ""), 10);
       try {
         const seasonCode = getEuroLeagueSeasonCode();
-        const euroRes = await safeFetch(
-          `https://api-live.euroleague.net/v2/competitions/E/seasons/${seasonCode}/games`,
-        );
-        if (euroRes && euroRes.ok) {
-          const euroData = await euroRes.json();
-          const game = euroData.data?.find((g: any) => g.gameCode === gameCode);
-          if (game) {
-            const isFBLocal =
-              game.local?.club?.code === "ULK" ||
-              game.local?.club?.name?.toLowerCase().includes("fenerbah") ||
-              (cachedMatch
-                ? cachedMatch.homeTeam.toLowerCase().includes("fenerbah")
-                : false);
-            const isoDate = resolveEuroLeagueUtcDate(game);
-            const dateObj = isoDate ? new Date(isoDate) : new Date(NaN);
-            const dateStr = formatIstanbulDate(dateObj);
-            const timeStr = formatIstanbulTime(dateObj);
+        const [euroData, liveHeader, liveBoxscore] = await Promise.all([
+          safeFetchJson<any>(
+            `https://api-live.euroleague.net/v2/competitions/E/seasons/${seasonCode}/games`,
+          ),
+          safeFetchJson<any>(
+            `https://live.euroleague.net/api/Header?gamecode=${gameCode}&seasoncode=${seasonCode}`,
+          ),
+          safeFetchJson<any>(
+            `https://live.euroleague.net/api/Boxscore?gamecode=${gameCode}&seasoncode=${seasonCode}`,
+          ),
+        ]);
 
-            const qScores: string[] = [];
-            if (game.local?.partials) {
-              const p = game.local.partials;
-              const rp = game.road?.partials || {};
-              if (p.partials1 || rp.partials1)
-                qScores.push(`1.Ç: ${p.partials1 || 0}-${rp.partials1 || 0}`);
-              if (p.partials2 || rp.partials2)
-                qScores.push(`2.Ç: ${p.partials2 || 0}-${rp.partials2 || 0}`);
-              if (p.partials3 || rp.partials3)
-                qScores.push(`3.Ç: ${p.partials3 || 0}-${rp.partials3 || 0}`);
-              if (p.partials4 || rp.partials4)
-                qScores.push(`4.Ç: ${p.partials4 || 0}-${rp.partials4 || 0}`);
+        const game = euroData?.data?.find((g: any) => g.gameCode === gameCode);
+        if (game || liveHeader) {
+          const isFBLocal =
+            game?.local?.club?.code === "ULK" ||
+            liveHeader?.CodeTeamA === "ULK" ||
+            game?.local?.club?.name?.toLowerCase().includes("fenerbah") ||
+            (cachedMatch
+              ? cachedMatch.homeTeam.toLowerCase().includes("fenerbah")
+              : false);
+          const isoDate = resolveEuroLeagueUtcDate(game);
+          const dateObj = isoDate ? new Date(isoDate) : new Date(NaN);
+          const dateStr = formatIstanbulDate(dateObj);
+          const timeStr = formatIstanbulTime(dateObj);
+
+          const qScores: string[] = [];
+          const byQuarter = Array.isArray(liveBoxscore?.ByQuarter)
+            ? liveBoxscore.ByQuarter
+            : [];
+          if (byQuarter.length >= 2) {
+            for (let q = 1; q <= 4; q++) {
+              const hq = Number(byQuarter[0]?.[`Quarter${q}`] ?? 0);
+              const aq = Number(byQuarter[1]?.[`Quarter${q}`] ?? 0);
+              if (hq > 0 || aq > 0) {
+                qScores.push(`${q}.Ç: ${hq}-${aq}`);
+              }
             }
-
-            const homeTeam = isFBLocal
-              ? "Fenerbahçe Beko"
-              : game.local?.club?.name || cachedMatch?.homeTeam || "Ev Sahibi";
-            const awayTeam = !isFBLocal
-              ? "Fenerbahçe Beko"
-              : game.road?.club?.name || cachedMatch?.awayTeam || "Deplasman";
-
-            const homeLogo = isFBLocal
-              ? "fener.png"
-              : game.local?.club?.images?.crest ||
-                cachedMatch?.homeLogo ||
-                "logos/euroleague";
-
-            const awayLogo = !isFBLocal
-              ? "fener.png"
-              : game.road?.club?.images?.crest ||
-                cachedMatch?.awayLogo ||
-                "logos/euroleague";
-
-            const gameState = String(
-              game.gameStatus || game.status || "",
-            ).toLowerCase();
-            const isLive =
-              gameState === "live" ||
-              gameState === "playing" ||
-              (!game.played &&
-                ((game.local?.score ?? 0) > 0 || (game.road?.score ?? 0) > 0));
-            const isCompleted = Boolean(game.played) && !isLive;
-            const hasScore = isCompleted || isLive;
-
-            const homeScore = hasScore
-              ? String(game.local?.score ?? 0)
-              : (cachedMatch?.homeScore ?? null);
-            const awayScore = hasScore
-              ? String(game.road?.score ?? 0)
-              : (cachedMatch?.awayScore ?? null);
-
-            const stadium =
-              game.venue?.name ||
-              cachedMatch?.stadium ||
-              (isFBLocal
-                ? "Ülker Spor ve Etkinlik Salonu"
-                : `${homeTeam} Salonu`);
-
-            const realBasketballStats: MatchStat[] = [];
-            if (hasScore && game.local?.partials && game.road?.partials) {
-              const lp = game.local.partials;
-              const rp = game.road.partials;
-              const quarters = [
-                {
-                  label: "1. Çeyrek Skoru",
-                  h: lp.partials1 || 0,
-                  a: rp.partials1 || 0,
-                },
-                {
-                  label: "2. Çeyrek Skoru",
-                  h: lp.partials2 || 0,
-                  a: rp.partials2 || 0,
-                },
-                {
-                  label: "3. Çeyrek Skoru",
-                  h: lp.partials3 || 0,
-                  a: rp.partials3 || 0,
-                },
-                {
-                  label: "4. Çeyrek Skoru",
-                  h: lp.partials4 || 0,
-                  a: rp.partials4 || 0,
-                },
-              ];
-              quarters.forEach((q) => {
-                if (q.h > 0 || q.a > 0) {
-                  const total = q.h + q.a;
-                  realBasketballStats.push({
-                    label: q.label,
-                    homeValue: String(q.h),
-                    awayValue: String(q.a),
-                    homePercentage:
-                      total > 0 ? Math.round((q.h / total) * 100) : 50,
-                  });
-                }
-              });
-            }
-
-            const euroDetail: MatchDetailData = {
-              id: matchId,
-              branch: "Basketbol",
-              competition: "Turkish Airlines EuroLeague",
-              round: game.roundName || `Round ${game.round}`,
-              homeTeam,
-              homeLogo,
-              homeScore,
-              awayTeam,
-              awayLogo,
-              awayScore,
-              date: dateStr !== "Invalid Date" ? dateStr : cachedMatch?.date || "",
-              time:
-                timeStr !== "Invalid Date"
-                  ? timeStr
-                  : cachedMatch?.time || "20:45",
-              rawDate: isoDate || cachedMatch?.rawDate,
-              stadium,
-              status: isLive ? "live" : isCompleted ? "finished" : "upcoming",
-              liveClock: isLive ? "CANLI" : undefined,
-              quarterScores: qScores.length > 0 ? qScores : undefined,
-              events: [],
-              homeLineup: getUnconfirmedLineup(),
-              awayLineup: getUnconfirmedLineup(),
-              stats: realBasketballStats,
-              commentary: [],
-              momentum: computeMatchMomentum(realBasketballStats, []),
-            };
-            matchDetailCache.set(matchId, { data: euroDetail, ts: Date.now() });
-            return euroDetail;
+          } else if (game?.local?.partials) {
+            const p = game.local.partials;
+            const rp = game.road?.partials || {};
+            if (p.partials1 || rp.partials1)
+              qScores.push(`1.Ç: ${p.partials1 || 0}-${rp.partials1 || 0}`);
+            if (p.partials2 || rp.partials2)
+              qScores.push(`2.Ç: ${p.partials2 || 0}-${rp.partials2 || 0}`);
+            if (p.partials3 || rp.partials3)
+              qScores.push(`3.Ç: ${p.partials3 || 0}-${rp.partials3 || 0}`);
+            if (p.partials4 || rp.partials4)
+              qScores.push(`4.Ç: ${p.partials4 || 0}-${rp.partials4 || 0}`);
           }
+
+          const homeTeam = isFBLocal
+            ? "Fenerbahçe Beko"
+            : game?.local?.club?.name ||
+              liveHeader?.TeamA ||
+              cachedMatch?.homeTeam ||
+              "Ev Sahibi";
+          const awayTeam = !isFBLocal
+            ? "Fenerbahçe Beko"
+            : game?.road?.club?.name ||
+              liveHeader?.TeamB ||
+              cachedMatch?.awayTeam ||
+              "Deplasman";
+
+          const homeLogo = isFBLocal
+            ? "fener.png"
+            : game?.local?.club?.images?.crest ||
+              cachedMatch?.homeLogo ||
+              "logos/euroleague";
+
+          const awayLogo = !isFBLocal
+            ? "fener.png"
+            : game?.road?.club?.images?.crest ||
+              cachedMatch?.awayLogo ||
+              "logos/euroleague";
+
+          const gameState = String(
+            game?.gameStatus || game?.status || "",
+          ).toLowerCase();
+          const headerLive = Boolean(liveHeader?.Live || liveBoxscore?.Live);
+          const isLive =
+            headerLive ||
+            gameState === "live" ||
+            gameState === "playing" ||
+            (!game?.played &&
+              ((game?.local?.score ?? 0) > 0 || (game?.road?.score ?? 0) > 0));
+          const isCompleted = !isLive && Boolean(game?.played || (liveHeader?.ScoreA && liveHeader?.ScoreB && String(liveHeader?.GameTime || "").startsWith("40")));
+          const hasScore = isCompleted || isLive;
+
+          const homeScore = hasScore
+            ? String(
+                (liveHeader?.ScoreA !== undefined && liveHeader?.ScoreA !== ""
+                  ? liveHeader.ScoreA
+                  : game?.local?.score) ??
+                  cachedMatch?.homeScore ??
+                  0,
+              )
+            : (cachedMatch?.homeScore ?? null);
+          const awayScore = hasScore
+            ? String(
+                (liveHeader?.ScoreB !== undefined && liveHeader?.ScoreB !== ""
+                  ? liveHeader.ScoreB
+                  : game?.road?.score) ??
+                  cachedMatch?.awayScore ??
+                  0,
+              )
+            : (cachedMatch?.awayScore ?? null);
+
+          const liveClock = isLive
+            ? [
+                liveHeader?.Quarter ? `${liveHeader.Quarter}.Ç` : "",
+                String(liveHeader?.RemainingPartialTime || "").trim(),
+              ]
+                .filter(Boolean)
+                .join(" ") || "CANLI"
+            : undefined;
+
+          const stadium =
+            game?.venue?.name ||
+            liveHeader?.Stadium ||
+            cachedMatch?.stadium ||
+            (isFBLocal
+              ? "Ülker Spor ve Etkinlik Salonu"
+              : `${homeTeam} Salonu`);
+
+          const boxStatsList = Array.isArray(liveBoxscore?.Stats)
+            ? liveBoxscore.Stats
+            : [];
+          const homeBox = boxStatsList[0];
+          const awayBox = boxStatsList[1];
+
+          const mapEuroLineup = (teamBox: any, fallbackCoach: string): Lineup => {
+            const players = Array.isArray(teamBox?.PlayersStats)
+              ? teamBox.PlayersStats
+              : [];
+            if (players.length === 0) return getUnconfirmedLineup();
+            const starters = players.filter((p: any) => Number(p?.IsStarter) === 1);
+            const bench = players.filter((p: any) => Number(p?.IsStarter) !== 1);
+            return buildBasketballLineup(
+              starters.length > 0 ? starters : players.slice(0, 5),
+              starters.length > 0 ? bench : players.slice(5),
+              String(teamBox?.Coach || fallbackCoach || ""),
+            );
+          };
+
+          const homeLineup = mapEuroLineup(homeBox, String(liveHeader?.CoachA || ""));
+          const awayLineup = mapEuroLineup(awayBox, String(liveHeader?.CoachB || ""));
+
+          const realBasketballStats: MatchStat[] = [
+            ...buildEuroLeagueBoxscoreStats(homeBox, awayBox),
+          ];
+
+          if (realBasketballStats.length === 0 && hasScore && game?.local?.partials && game?.road?.partials) {
+            const lp = game.local.partials;
+            const rp = game.road.partials;
+            const quarters = [
+              { label: "1. Çeyrek Skoru", h: lp.partials1 || 0, a: rp.partials1 || 0 },
+              { label: "2. Çeyrek Skoru", h: lp.partials2 || 0, a: rp.partials2 || 0 },
+              { label: "3. Çeyrek Skoru", h: lp.partials3 || 0, a: rp.partials3 || 0 },
+              { label: "4. Çeyrek Skoru", h: lp.partials4 || 0, a: rp.partials4 || 0 },
+            ];
+            quarters.forEach((q) => {
+              if (q.h > 0 || q.a > 0) {
+                const total = q.h + q.a;
+                realBasketballStats.push({
+                  label: q.label,
+                  homeValue: String(q.h),
+                  awayValue: String(q.a),
+                  homePercentage: total > 0 ? Math.round((q.h / total) * 100) : 50,
+                });
+              }
+            });
+          }
+
+          const euroDetail: MatchDetailData = {
+            id: matchId,
+            branch: "Basketbol",
+            competition: "Turkish Airlines EuroLeague",
+            round: game?.roundName || (game?.round ? `Round ${game.round}` : cachedMatch?.round || ""),
+            homeTeam,
+            homeLogo,
+            homeScore,
+            awayTeam,
+            awayLogo,
+            awayScore,
+            date: dateStr !== "Invalid Date" ? dateStr : cachedMatch?.date || "",
+            time:
+              timeStr !== "Invalid Date"
+                ? timeStr
+                : cachedMatch?.time || "20:45",
+            rawDate: isoDate || cachedMatch?.rawDate,
+            stadium,
+            status: isLive ? "live" : isCompleted ? "finished" : "upcoming",
+            liveClock,
+            referee: String(liveBoxscore?.Referees || "").trim() || undefined,
+            quarterScores: qScores.length > 0 ? qScores : undefined,
+            events: [],
+            homeLineup,
+            awayLineup,
+            stats: realBasketballStats,
+            commentary: [],
+            momentum: computeMatchMomentum(realBasketballStats, []),
+          };
+          matchDetailCache.set(matchId, { data: euroDetail, ts: Date.now() });
+          return euroDetail;
         }
       } catch (err) {
         console.warn("EuroLeague game detail fetch error:", err);
@@ -653,9 +891,7 @@ export const getMatchDetail = async (
         fixturesList = refreshed;
         cachedMatch =
           refreshed.find((f) => f.id === matchId) || cachedMatch;
-      } catch {
-        // ignore network error; cachedMatch remains usable
-      }
+      } catch {}
     }
 
     const emptyFallbackMatch: MatchData = {

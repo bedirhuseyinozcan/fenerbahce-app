@@ -37,8 +37,37 @@ describe("newsService parseRssXml", () => {
     expect(filtered[0].image).toBe("https://cdn.example.com/fb.jpg");
     expect(filtered[0].date).toContain("2026");
 
-    const unfiltered = parseRssXml(xml, "FUTBOL", false);
+    const unfiltered = parseRssXml(xml, "FUTBOL", false, "A Spor");
     expect(unfiltered).toHaveLength(2);
+    expect(unfiltered[0].source).toBe("A Spor");
+    expect(unfiltered[0].publishedAtMs).toBeGreaterThan(0);
+  });
+
+  it("parses Atom entries with alternate href links, published dates, and embedded images", () => {
+    const atom = `
+      <feed xmlns="http://www.w3.org/2005/Atom">
+        <entry>
+          <id>https://www.ntvspor.net/basketbol/fenerbahce-galibiyet-1</id>
+          <title type="text">Fenerbahçe'den Trabzonspor'a 31 sayı fark</title>
+          <summary type="text">Fenerbahçe Tarfin BSL maçını kazandı.</summary>
+          <published>2026-12-06T16:30:07+03:00</published>
+          <category term="Basketbol" />
+          <link rel="alternate" href="https://www.ntvspor.net/basketbol/fenerbahce-galibiyet-1" />
+          <content type="html"><![CDATA[<img src="https://images.ntvspor.net/images/fb.jpg" />]]></content>
+        </entry>
+      </feed>
+    `;
+
+    const parsed = parseRssXml(atom, "BASKETBOL", true, "NTV Spor");
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].title).toBe("Fenerbahçe'den Trabzonspor'a 31 sayı fark");
+    expect(parsed[0].link).toBe(
+      "https://www.ntvspor.net/basketbol/fenerbahce-galibiyet-1",
+    );
+    expect(parsed[0].image).toBe("https://images.ntvspor.net/images/fb.jpg");
+    expect(parsed[0].category).toBe("BASKETBOL");
+    expect(parsed[0].source).toBe("NTV Spor");
+    expect(parsed[0].publishedAtMs).toBeGreaterThan(0);
   });
 });
 
