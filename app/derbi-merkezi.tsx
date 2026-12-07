@@ -6,7 +6,7 @@ import { resolveMatchStatus } from "@/services/fixtureService";
 import { triggerSelectionHaptic } from "@/utils/haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { Stack, useRouter } from "expo-router";
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ScrollView,
   StyleSheet,

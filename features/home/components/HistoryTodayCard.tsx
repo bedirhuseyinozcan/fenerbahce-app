@@ -8,10 +8,10 @@ import { triggerSelectionHaptic } from "@/utils/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import React, { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
-export function HistoryTodayCard() {
+export const HistoryTodayCard = memo(function HistoryTodayCard() {
   const { brand } = useAppTheme();
   const router = useRouter();
 
@@ -20,7 +20,7 @@ export function HistoryTodayCard() {
     const idx = fenerbahceHistoryEvents.findIndex(
       (e) => e.id === todayEvent.id,
     );
-    return idx >= 0 ? idx : 0;
+    return Math.max(idx , 0);
   }, []);
 
   const [activeIndex, setActiveIndex] = useState(initialIndex);
@@ -89,7 +89,7 @@ export function HistoryTodayCard() {
       </TouchableOpacity>
     </LinearGradient>
   );
-}
+});
 
 const styles = StyleSheet.create({
   historyCard: {

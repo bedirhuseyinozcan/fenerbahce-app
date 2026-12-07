@@ -2,9 +2,9 @@ import CloudinaryImage from "@/components/CloudinaryImage";
 import { LivePill } from "@/components/ui/LivePulseDot";
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
-import { MatchData } from "@/types";
+import type { MatchData } from "@/types";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import React, { memo } from "react";
+import { memo } from "react";
 import {
   ScrollView,
   StyleSheet,

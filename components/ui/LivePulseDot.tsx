@@ -1,7 +1,8 @@
 import { Brand } from "@/constants/theme";
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Animated, {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
@@ -14,7 +15,7 @@ interface LivePulseDotProps {
   size?: number;
 }
 
-export function LivePulseDot({
+export const LivePulseDot = memo(function LivePulseDot({
   color = Brand.liveRed,
   size = 7,
 }: LivePulseDotProps) {
@@ -32,6 +33,10 @@ export function LivePulseDot({
       -1,
       false,
     );
+    return () => {
+      cancelAnimation(scale);
+      cancelAnimation(ringOpacity);
+    };
   }, [ringOpacity, scale]);
 
   const ringStyle = useAnimatedStyle(() => ({
@@ -70,14 +75,17 @@ export function LivePulseDot({
       />
     </View>
   );
-}
+});
 
 interface LivePillProps {
   label?: string;
   compact?: boolean;
 }
 
-export function LivePill({ label = "CANLI", compact = false }: LivePillProps) {
+export const LivePill = memo(function LivePill({
+  label = "CANLI",
+  compact = false,
+}: LivePillProps) {
   return (
     <View style={[styles.pill, compact && styles.pillCompact]}>
       <LivePulseDot color={Brand.white} size={compact ? 5 : 6} />
@@ -86,7 +94,7 @@ export function LivePill({ label = "CANLI", compact = false }: LivePillProps) {
       </Text>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   pill: {

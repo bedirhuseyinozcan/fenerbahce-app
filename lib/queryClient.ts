@@ -1,5 +1,5 @@
 import { focusManager, QueryClient } from "@tanstack/react-query";
-import { AppState, AppStateStatus, Platform } from "react-native";
+import { AppState, type AppStateStatus, Platform } from "react-native";
 
 export const queryClient = new QueryClient({
   defaultOptions: {

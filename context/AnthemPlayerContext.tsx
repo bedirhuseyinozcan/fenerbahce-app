@@ -1,12 +1,13 @@
-import { marslarList, Song } from "@/data/marslarData";
+import { marslarList, type Song } from "@/data/marslarData";
 import { triggerLightHaptic, triggerSelectionHaptic } from "@/utils/haptics";
-import { getJson, setJson } from "@/utils/storage";
+import { getJson, setJsonDeferred } from "@/utils/storage";
 import {
   setAudioModeAsync,
   useAudioPlayer,
   useAudioPlayerStatus,
 } from "expo-audio";
-import React, {
+import type React from "react";
+import {
   createContext,
   useCallback,
   useContext,
@@ -21,13 +22,9 @@ export type RepeatMode = "all" | "one";
 
 const FAVORITE_ANTHEMS_KEY = "fb_favorite_anthems_v1";
 
-interface AnthemPlayerContextValue {
+export interface AnthemControlsContextValue {
   currentTrack: Song;
   isPlaying: boolean;
-  isBuffering: boolean;
-  currentTime: number;
-  duration: number;
-  progressPercent: number;
   hasActivated: boolean;
   miniDismissed: boolean;
   repeatMode: RepeatMode;
@@ -46,7 +43,22 @@ interface AnthemPlayerContextValue {
   dismissMiniPlayer: () => void;
 }
 
-const AnthemPlayerContext = createContext<AnthemPlayerContextValue | null>(null);
+export interface AnthemProgressContextValue {
+  currentTime: number;
+  duration: number;
+  progressPercent: number;
+  isBuffering: boolean;
+}
+
+type AnthemPlayerContextValue = AnthemControlsContextValue &
+  AnthemProgressContextValue;
+
+const AnthemControlsContext = createContext<AnthemControlsContextValue | null>(
+  null,
+);
+const AnthemProgressContext = createContext<AnthemProgressContextValue | null>(
+  null,
+);
 
 function loadFavoriteIds(): string[] {
   const stored = getJson<string[]>(FAVORITE_ANTHEMS_KEY);
@@ -66,8 +78,13 @@ export function AnthemPlayerProvider({
   const [shuffle, setShuffle] = useState<boolean>(false);
   const [favoriteIds, setFavoriteIds] = useState<string[]>(loadFavoriteIds);
 
-  useEffect(() => {
+  const audioModeConfiguredRef = useRef(false);
+  const loadedSongIdRef = useRef<string | null>(null);
+
+  const ensureAudioMode = useCallback(() => {
+    if (audioModeConfiguredRef.current) return;
     if (Platform.OS === "web" && typeof window === "undefined") return;
+    audioModeConfiguredRef.current = true;
     setAudioModeAsync({
       playsInSilentMode: true,
       interruptionMode: "doNotMix",
@@ -75,8 +92,7 @@ export function AnthemPlayerProvider({
     }).catch(() => {});
   }, []);
 
-  const initialSource = useMemo(() => marslarList[0].audioUrl, []);
-  const player = useAudioPlayer(initialSource, { updateInterval: 250 });
+  const player = useAudioPlayer(null, { updateInterval: 500 });
   const status = useAudioPlayerStatus(player);
 
   const currentTrack = useMemo(() => {
@@ -99,6 +115,8 @@ export function AnthemPlayerProvider({
 
   const currentSongIdRef = useRef(currentSongId);
   currentSongIdRef.current = currentSongId;
+  const currentTrackRef = useRef(currentTrack);
+  currentTrackRef.current = currentTrack;
   const queueRef = useRef(queue);
   queueRef.current = queue;
   const repeatModeRef = useRef(repeatMode);
@@ -112,15 +130,17 @@ export function AnthemPlayerProvider({
 
   const startSong = useCallback(
     (song: Song) => {
+      ensureAudioMode();
       setCurrentSongId(song.id);
       setHasActivated(true);
       setMiniDismissed(false);
       try {
         player.replace(song.audioUrl);
+        loadedSongIdRef.current = song.id;
         player.play();
       } catch {}
     },
-    [player],
+    [ensureAudioMode, player],
   );
 
   const playTrack = useCallback(
@@ -130,8 +150,17 @@ export function AnthemPlayerProvider({
       }
       if (currentSongIdRef.current === song.id) {
         triggerLightHaptic();
+        ensureAudioMode();
         setHasActivated(true);
         setMiniDismissed(false);
+        if (loadedSongIdRef.current !== song.id) {
+          try {
+            player.replace(song.audioUrl);
+            loadedSongIdRef.current = song.id;
+            player.play();
+          } catch {}
+          return;
+        }
         if (player.playing) {
           player.pause();
         } else {
@@ -142,19 +171,29 @@ export function AnthemPlayerProvider({
       triggerLightHaptic();
       startSong(song);
     },
-    [player, startSong],
+    [ensureAudioMode, player, startSong],
   );
 
   const togglePlay = useCallback(() => {
     triggerLightHaptic();
+    ensureAudioMode();
     setHasActivated(true);
     setMiniDismissed(false);
+    const active = currentTrackRef.current;
+    if (loadedSongIdRef.current !== active.id) {
+      try {
+        player.replace(active.audioUrl);
+        loadedSongIdRef.current = active.id;
+        player.play();
+      } catch {}
+      return;
+    }
     if (player.playing) {
       player.pause();
     } else {
       player.play();
     }
-  }, [player]);
+  }, [ensureAudioMode, player]);
 
   const playNext = useCallback(
     (fromFinish: boolean = false) => {
@@ -218,6 +257,7 @@ export function AnthemPlayerProvider({
 
   const seekTo = useCallback(
     (seconds: number) => {
+      if (!loadedSongIdRef.current) return;
       const maxDur = durationRef.current;
       const clamped = Math.max(
         0,
@@ -254,14 +294,15 @@ export function AnthemPlayerProvider({
       const next = prev.includes(id)
         ? prev.filter((item) => item !== id)
         : [...prev, id];
-      setJson(FAVORITE_ANTHEMS_KEY, next);
+      setJsonDeferred(FAVORITE_ANTHEMS_KEY, next);
       return next;
     });
   }, []);
 
+  const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
   const isFavorite = useCallback(
-    (id: string) => favoriteIds.includes(id),
-    [favoriteIds],
+    (id: string) => favoriteSet.has(id),
+    [favoriteSet],
   );
 
   const dismissMiniPlayer = useCallback(() => {
@@ -274,14 +315,10 @@ export function AnthemPlayerProvider({
 
   const handlePlayNext = useCallback(() => playNext(false), [playNext]);
 
-  const value = useMemo<AnthemPlayerContextValue>(
+  const controlsValue = useMemo<AnthemControlsContextValue>(
     () => ({
       currentTrack,
       isPlaying,
-      isBuffering,
-      currentTime,
-      duration,
-      progressPercent,
       hasActivated,
       miniDismissed,
       repeatMode,
@@ -302,10 +339,6 @@ export function AnthemPlayerProvider({
     [
       currentTrack,
       isPlaying,
-      isBuffering,
-      currentTime,
-      duration,
-      progressPercent,
       hasActivated,
       miniDismissed,
       repeatMode,
@@ -325,17 +358,50 @@ export function AnthemPlayerProvider({
     ],
   );
 
+  const progressValue = useMemo<AnthemProgressContextValue>(
+    () => ({
+      currentTime,
+      duration,
+      progressPercent,
+      isBuffering,
+    }),
+    [currentTime, duration, progressPercent, isBuffering],
+  );
+
   return (
-    <AnthemPlayerContext.Provider value={value}>
-      {children}
-    </AnthemPlayerContext.Provider>
+    <AnthemControlsContext.Provider value={controlsValue}>
+      <AnthemProgressContext.Provider value={progressValue}>
+        {children}
+      </AnthemProgressContext.Provider>
+    </AnthemControlsContext.Provider>
   );
 }
 
-export function useAnthemPlayer(): AnthemPlayerContextValue {
-  const ctx = useContext(AnthemPlayerContext);
+export function useAnthemControls(): AnthemControlsContextValue {
+  const ctx = useContext(AnthemControlsContext);
   if (!ctx) {
-    throw new Error("useAnthemPlayer must be used inside AnthemPlayerProvider");
+    throw new Error(
+      "useAnthemControls must be used inside AnthemPlayerProvider",
+    );
   }
   return ctx;
+}
+
+export function useAnthemProgress(): AnthemProgressContextValue {
+  const ctx = useContext(AnthemProgressContext);
+  if (!ctx) {
+    throw new Error(
+      "useAnthemProgress must be used inside AnthemPlayerProvider",
+    );
+  }
+  return ctx;
+}
+
+export function useAnthemPlayer(): AnthemPlayerContextValue {
+  const controls = useAnthemControls();
+  const progress = useAnthemProgress();
+  return useMemo(
+    () => ({ ...controls, ...progress }),
+    [controls, progress],
+  );
 }

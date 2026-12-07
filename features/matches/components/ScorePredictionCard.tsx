@@ -1,9 +1,9 @@
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
 import { evaluatePredictionResult } from "@/services/fanEngagementService";
-import { MatchDetailData, PredictionData } from "@/types";
+import type { MatchDetailData, PredictionData } from "@/types";
 import { triggerLightHaptic } from "@/utils/haptics";
-import React from "react";
+import { memo } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 interface ScorePredictionCardProps {
@@ -20,7 +20,7 @@ interface ScorePredictionCardProps {
   onSave: () => void;
 }
 
-export function ScorePredictionCard({
+export const ScorePredictionCard = memo(function ScorePredictionCard({
   match,
   isLive,
   isFinished,
@@ -257,7 +257,7 @@ export function ScorePredictionCard({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   tabularNumbers: {

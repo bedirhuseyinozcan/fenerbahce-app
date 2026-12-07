@@ -160,8 +160,8 @@ export class MatchWatcher extends DurableObject<Env> {
       ).catch(() => null),
     ]);
 
-    const gamesJson: any = gamesRes && gamesRes.ok ? await gamesRes.json().catch(() => null) : null;
-    const header: any = headerRes && headerRes.ok ? await headerRes.json().catch(() => null) : null;
+    const gamesJson: any = gamesRes?.ok ? await gamesRes.json().catch(() => null) : null;
+    const header: any = headerRes?.ok ? await headerRes.json().catch(() => null) : null;
     const game = gamesJson?.data?.find((g: any) => g.gameCode === gameCode);
     if (!game && !header) return null;
 

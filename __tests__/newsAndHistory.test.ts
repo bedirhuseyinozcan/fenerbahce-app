@@ -69,6 +69,20 @@ describe("newsService parseRssXml", () => {
     expect(parsed[0].source).toBe("NTV Spor");
     expect(parsed[0].publishedAtMs).toBeGreaterThan(0);
   });
+
+  it("stops parsing immediately once maxItems matching entries are collected", () => {
+    const xml = `
+      <rss><channel>
+        <item><title>Fenerbahçe Haber 1</title><link>https://example.com/1</link></item>
+        <item><title>Fenerbahçe Haber 2</title><link>https://example.com/2</link></item>
+        <item><title>Fenerbahçe Haber 3</title><link>https://example.com/3</link></item>
+      </channel></rss>
+    `;
+    const limited = parseRssXml(xml, "FUTBOL", true, "Test", 2);
+    expect(limited).toHaveLength(2);
+    expect(limited[0].title).toBe("Fenerbahçe Haber 1");
+    expect(limited[1].title).toBe("Fenerbahçe Haber 2");
+  });
 });
 
 describe("historyData archive", () => {

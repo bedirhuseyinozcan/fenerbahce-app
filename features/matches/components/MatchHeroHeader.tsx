@@ -5,12 +5,12 @@ import {
   isMatchReminderScheduled,
   toggleMatchReminder,
 } from "@/services/notificationService";
-import { MatchDetailData } from "@/types";
+import type { MatchDetailData } from "@/types";
 import { triggerLightHaptic, triggerSuccessHaptic } from "@/utils/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import {
   Share,
   StyleSheet,
@@ -27,7 +27,7 @@ interface MatchHeroHeaderProps {
   onBack: () => void;
 }
 
-export function MatchHeroHeader({
+export const MatchHeroHeader = memo(function MatchHeroHeader({
   match,
   isLive,
   isFinished,
@@ -249,7 +249,7 @@ export function MatchHeroHeader({
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   tabularNumbers: {

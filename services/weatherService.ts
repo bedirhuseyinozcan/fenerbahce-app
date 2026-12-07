@@ -31,7 +31,7 @@ export async function fetchKadikoyWeather(): Promise<MatchWeatherInfo | null> {
     const res = await safeFetch(
       "https://api.open-meteo.com/v1/forecast?latitude=40.9876&longitude=29.0369&current=temperature_2m,weather_code,wind_speed_10m&timezone=Europe%2FIstanbul",
     );
-    if (!res || !res.ok) return null;
+    if (!res?.ok) return null;
     const json = await res.json();
     const cur = json.current;
     if (!cur || typeof cur.temperature_2m !== "number") return null;

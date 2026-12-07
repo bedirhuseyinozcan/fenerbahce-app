@@ -1,6 +1,7 @@
-import { Brand, DarkTheme, LightTheme, ThemeColors } from "@/constants/theme";
+import { Brand, DarkTheme, LightTheme, type ThemeColors } from "@/constants/theme";
 import { getString, setString } from "@/utils/storage";
-import React, {
+import type React from "react";
+import {
   createContext,
   useCallback,
   useContext,

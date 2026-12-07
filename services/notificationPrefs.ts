@@ -1,10 +1,11 @@
 import { getNtfyTopic } from "@/services/fanEngagementService";
 import { resolveMatchStatus } from "@/services/fixtureService";
-import {
+import type {
   MatchData,
   NotificationPreferences,
   ScheduledReminderSpec,
 } from "@/types";
+import type { WorkerHealthResponseDto } from "@/types/api";
 import { getJson, getString, setJson, setString } from "@/utils/storage";
 
 const PREFS_KEY = "fb_notification_prefs_v1";
@@ -15,6 +16,7 @@ const AUTO_SYNC_TS_KEY = "fb_auto_notif_sync_ts_v1";
 const DEFAULT_AUTO_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 export const DEFAULT_WORKER_URL =
+  process.env.EXPO_PUBLIC_WORKER_URL ||
   "https://fenerbahce-match-engine.fb-bedir.workers.dev";
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPreferences = {
@@ -169,7 +171,7 @@ export function computeReminderTriggers(
     if (!match.rawDate || !isBranchEnabled(match.branch, prefs)) continue;
 
     const startMs = new Date(match.rawDate).getTime();
-    if (isNaN(startMs)) continue;
+    if (Number.isNaN(startMs)) continue;
 
     for (const offset of offsets) {
       const fireAtMs = startMs - offset * 60 * 1000;
@@ -208,15 +210,16 @@ export async function checkWorkerHealth(
     if (!res.ok) {
       return { ok: false, message: `Sunucu HTTP ${res.status} döndü.` };
     }
-    const json = await res.json();
+    const json = (await res.json()) as WorkerHealthResponseDto;
     return {
       ok: true,
       message: `✅ Maç Motoru aktif (${json.service || "fenerbahce-match-engine"})`,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const errMessage = err instanceof Error ? err.message : "Ağ hatası";
     return {
       ok: false,
-      message: `❌ Bağlantı kurulamadı: ${err?.message || "Ağ hatası"}`,
+      message: `❌ Bağlantı kurulamadı: ${errMessage}`,
     };
   }
 }
@@ -250,10 +253,11 @@ export async function registerDeviceWithWorker(
       ok: true,
       message: "✅ Cihaz ve bildirim tercihleri Maç Motoruna kaydedildi!",
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const errMessage = err instanceof Error ? err.message : "Ağ hatası";
     return {
       ok: false,
-      message: `❌ Kayıt hatası: ${err?.message || "Ağ hatası"}`,
+      message: `❌ Kayıt hatası: ${errMessage}`,
     };
   }
 }

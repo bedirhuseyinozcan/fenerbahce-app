@@ -1,4 +1,5 @@
-const CLOUD_NAME = "jrfrokt7";
+const CLOUD_NAME =
+  process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME || "jrfrokt7";
 
 export const getCloudinaryUrl = (
   publicId: string,

@@ -4,14 +4,15 @@ import {
   fenerbahceHistoryEvents,
   getTodayHistoricalEvent,
 } from "@/data/historyData";
-import { HistoricalEvent } from "@/types";
+import type { HistoricalEvent } from "@/types";
 import { triggerSelectionHaptic } from "@/utils/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Stack } from "expo-router";
-import React, { useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import {
   FlatList,
+  Platform,
   Share,
   StyleSheet,
   Text,
@@ -49,6 +50,62 @@ function formatEventDate(ev: HistoricalEvent): string {
   return `${ev.day} ${monthLabel} ${ev.year}`;
 }
 
+const HistoryEventCard = memo(function HistoryEventCard({
+  item,
+  onShare,
+}: {
+  item: HistoricalEvent;
+  onShare: (ev: HistoricalEvent) => void;
+}) {
+  const { theme, brand } = useAppTheme();
+
+  return (
+    <View
+      style={[
+        styles.eventCard,
+        {
+          backgroundColor: theme.cardBackground,
+          borderColor: theme.border,
+        },
+      ]}
+    >
+      <View style={styles.eventTopRow}>
+        <View style={[styles.datePill, { backgroundColor: theme.badgeBg }]}>
+          <Text style={[styles.datePillText, { color: theme.badgeText }]}>
+            {formatEventDate(item)}
+          </Text>
+        </View>
+        <View style={styles.topRightRow}>
+          {item.score ? (
+            <View style={[styles.scoreBadge, { backgroundColor: brand.yellow }]}>
+              <Text style={[styles.scoreText, { color: brand.navy }]}>
+                {item.score}
+              </Text>
+            </View>
+          ) : null}
+          <TouchableOpacity onPress={() => onShare(item)}>
+            <Ionicons
+              name="share-social-outline"
+              size={18}
+              color={theme.accent}
+            />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <Text style={[styles.eventTitle, { color: theme.text }]}>
+        {item.title}
+      </Text>
+      <Text style={[styles.eventDesc, { color: theme.secondaryText }]}>
+        {item.description}
+      </Text>
+      <Text style={[styles.catTag, { color: theme.accent }]}>
+        • {item.category}
+      </Text>
+    </View>
+  );
+});
+
 export default function TarihArsiviScreen() {
   const { theme, brand } = useAppTheme();
   const [selectedCategory, setSelectedCategory] = useState<
@@ -79,7 +136,7 @@ export default function TarihArsiviScreen() {
       );
   }, [selectedCategory, searchQuery, newestFirst]);
 
-  const handleShareEvent = async (ev: HistoricalEvent) => {
+  const handleShareEvent = useCallback(async (ev: HistoricalEvent) => {
     triggerSelectionHaptic();
     const scorePart = ev.score ? `\nSkor: ${ev.score}` : "";
     try {
@@ -88,7 +145,14 @@ export default function TarihArsiviScreen() {
         message: `📜 Tarihte Fenerbahçe (${formatEventDate(ev)})\n${ev.title}\n${ev.description}${scorePart} 💛💙`,
       });
     } catch {}
-  };
+  }, []);
+
+  const renderEventItem = useCallback(
+    ({ item }: { item: HistoricalEvent }) => (
+      <HistoryEventCard item={item} onShare={handleShareEvent} />
+    ),
+    [handleShareEvent],
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -101,11 +165,85 @@ export default function TarihArsiviScreen() {
         }}
       />
 
+      <View style={styles.controlsHeader}>
+        <View
+          style={[
+            styles.searchRow,
+            {
+              backgroundColor: theme.cardBackground,
+              borderColor: theme.border,
+            },
+          ]}
+        >
+          <Ionicons name="search" size={16} color={theme.secondaryText} />
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Yıl, rakip veya efsane ara (ör. 2002, Chelsea)..."
+            placeholderTextColor={theme.secondaryText}
+            style={[styles.searchInput, { color: theme.text }]}
+          />
+          <TouchableOpacity
+            onPress={() => {
+              triggerSelectionHaptic();
+              setNewestFirst((v) => !v);
+            }}
+            style={[styles.sortBtn, { backgroundColor: theme.badgeBg }]}
+          >
+            <Text style={[styles.sortBtnText, { color: theme.badgeText }]}>
+              {newestFirst ? "Yeniden Eskiye" : "Eskiden Yeniye"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        <FlatList
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          data={CATEGORIES}
+          keyExtractor={(item) => item}
+          contentContainerStyle={styles.catsRow}
+          renderItem={({ item }) => {
+            const isActive = selectedCategory === item;
+            return (
+              <TouchableOpacity
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  setSelectedCategory(item);
+                }}
+                style={[
+                  styles.catPill,
+                  {
+                    backgroundColor: isActive
+                      ? brand.navy
+                      : theme.cardBackground,
+                    borderColor: isActive ? brand.yellow : theme.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.catPillText,
+                    { color: isActive ? brand.yellow : theme.text },
+                  ]}
+                >
+                  {item}
+                </Text>
+              </TouchableOpacity>
+            );
+          }}
+        />
+      </View>
+
       <FlatList
         data={filteredEvents}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={10}
+        maxToRenderPerBatch={8}
+        updateCellsBatchingPeriod={50}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === "android"}
         ListHeaderComponent={
           <View>
             <LinearGradient
@@ -121,125 +259,12 @@ export default function TarihArsiviScreen() {
               <Text style={styles.heroDesc}>{featuredToday.description}</Text>
             </LinearGradient>
 
-            <View
-              style={[
-                styles.searchRow,
-                {
-                  backgroundColor: theme.cardBackground,
-                  borderColor: theme.border,
-                },
-              ]}
-            >
-              <Ionicons name="search" size={16} color={theme.secondaryText} />
-              <TextInput
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                placeholder="Yıl, rakip veya efsane ara (ör. 2002, Chelsea)..."
-                placeholderTextColor={theme.secondaryText}
-                style={[styles.searchInput, { color: theme.text }]}
-              />
-              <TouchableOpacity
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  setNewestFirst((v) => !v);
-                }}
-                style={[styles.sortBtn, { backgroundColor: theme.badgeBg }]}
-              >
-                <Text style={[styles.sortBtnText, { color: theme.badgeText }]}>
-                  {newestFirst ? "Yeniden Eskiye" : "Eskiden Yeniye"}
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <FlatList
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              data={CATEGORIES}
-              keyExtractor={(item) => item}
-              contentContainerStyle={styles.catsRow}
-              renderItem={({ item }) => {
-                const isActive = selectedCategory === item;
-                return (
-                  <TouchableOpacity
-                    onPress={() => {
-                      triggerSelectionHaptic();
-                      setSelectedCategory(item);
-                    }}
-                    style={[
-                      styles.catPill,
-                      {
-                        backgroundColor: isActive
-                          ? brand.navy
-                          : theme.cardBackground,
-                        borderColor: isActive ? brand.yellow : theme.border,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.catPillText,
-                        { color: isActive ? brand.yellow : theme.text },
-                      ]}
-                    >
-                      {item}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              }}
-            />
-
             <Text style={[styles.resultCount, { color: theme.secondaryText }]}>
               {filteredEvents.length} tarihi kayıt gösteriliyor
             </Text>
           </View>
         }
-        renderItem={({ item }) => (
-          <View
-            style={[
-              styles.eventCard,
-              {
-                backgroundColor: theme.cardBackground,
-                borderColor: theme.border,
-              },
-            ]}
-          >
-            <View style={styles.eventTopRow}>
-              <View style={[styles.datePill, { backgroundColor: theme.badgeBg }]}>
-                <Text style={[styles.datePillText, { color: theme.badgeText }]}>
-                  {formatEventDate(item)}
-                </Text>
-              </View>
-              <View style={styles.topRightRow}>
-                {item.score ? (
-                  <View
-                    style={[styles.scoreBadge, { backgroundColor: brand.yellow }]}
-                  >
-                    <Text style={[styles.scoreText, { color: brand.navy }]}>
-                      {item.score}
-                    </Text>
-                  </View>
-                ) : null}
-                <TouchableOpacity onPress={() => handleShareEvent(item)}>
-                  <Ionicons
-                    name="share-social-outline"
-                    size={18}
-                    color={theme.accent}
-                  />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <Text style={[styles.eventTitle, { color: theme.text }]}>
-              {item.title}
-            </Text>
-            <Text style={[styles.eventDesc, { color: theme.secondaryText }]}>
-              {item.description}
-            </Text>
-            <Text style={[styles.catTag, { color: theme.accent }]}>
-              • {item.category}
-            </Text>
-          </View>
-        )}
+        renderItem={renderEventItem}
       />
     </View>
   );
@@ -247,7 +272,11 @@ export default function TarihArsiviScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  listContent: { padding: 16, paddingBottom: 48, gap: 12 },
+  controlsHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  listContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 48, gap: 12 },
   heroCard: {
     padding: 16,
     borderRadius: Radius.md,

@@ -1,15 +1,25 @@
 import {
   parseTbfStandingsJson,
   TBF_API_BASE,
-  TbfCompetitionPrefix,
+  type TbfCompetitionPrefix,
 } from "@/features/matches/parsers/tbfBasketball";
 import {
   getEuroLeagueSeasonCode,
   resolveTbfLeagueAndTeam,
 } from "@/services/fixtureService";
-import { TeamStanding } from "@/types";
+import type { TeamStanding } from "@/types";
+import type {
+  EspnStandingsEntryDto,
+  EspnStandingsResponseDto,
+  EuroLeagueClubDto,
+  EuroLeagueGamesResponseDto,
+} from "@/types/api";
+import { yieldToMain } from "@/utils/performance";
 import { safeFetch, safeFetchJson } from "@/utils/safeFetch";
-import { getJson, setJson } from "@/utils/storage";
+import {
+  getPersistedEnvelope,
+  setPersistedEnvelopeDeferred,
+} from "@/utils/storage";
 
 export type StandingsLeagueKey =
   | "superlig"
@@ -25,19 +35,31 @@ const standingsCache = new Map<
 >();
 const CACHE_TTL_MS = 60 * 1000;
 
+function loadPersistedStandingsEnvelope(
+  league: StandingsLeagueKey,
+): { data: TeamStanding[]; updatedAt: number } | null {
+  const envelope = getPersistedEnvelope<TeamStanding[]>(
+    `fb_standings_v7_${league}`,
+  );
+  if (!envelope || !Array.isArray(envelope.data) || envelope.data.length === 0) {
+    return null;
+  }
+  return envelope;
+}
+
 function loadPersistedStandings(
   league: StandingsLeagueKey,
 ): TeamStanding[] | null {
-  const parsed = getJson<TeamStanding[]>(`fb_standings_v7_${league}`);
-  return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+  return loadPersistedStandingsEnvelope(league)?.data ?? null;
 }
 
 function savePersistedStandings(
   league: StandingsLeagueKey,
   data: TeamStanding[],
+  updatedAt: number,
 ): void {
   if (!Array.isArray(data) || data.length === 0) return;
-  setJson(`fb_standings_v7_${league}`, data);
+  setPersistedEnvelopeDeferred(`fb_standings_v7_${league}`, data, updatedAt);
 }
 
 export function getCachedStandingsSync(
@@ -45,12 +67,25 @@ export function getCachedStandingsSync(
 ): TeamStanding[] | null {
   const cached = standingsCache.get(league);
   if (cached) return cached.data;
-  const persisted = loadPersistedStandings(league);
-  if (persisted) {
-    standingsCache.set(league, { data: persisted, ts: 0 });
-    return persisted;
+  const envelope = loadPersistedStandingsEnvelope(league);
+  if (envelope) {
+    standingsCache.set(league, { data: envelope.data, ts: envelope.updatedAt });
+    return envelope.data;
   }
   return null;
+}
+
+export function getCachedStandingsUpdatedAtSync(
+  league: StandingsLeagueKey = "superlig",
+): number {
+  const cached = standingsCache.get(league);
+  if (cached && cached.ts > 0) return cached.ts;
+  const envelope = loadPersistedStandingsEnvelope(league);
+  if (envelope && envelope.updatedAt > 0) {
+    standingsCache.set(league, { data: envelope.data, ts: envelope.updatedAt });
+    return envelope.updatedAt;
+  }
+  return 0;
 }
 
 function normalizeTurkishTeamName(rawName: string): string {
@@ -66,7 +101,9 @@ function normalizeTurkishTeamName(rawName: string): string {
   return teamName;
 }
 
-function extractStandingsEntries(data: any): any[] {
+function extractStandingsEntries(
+  data: EspnStandingsResponseDto | null,
+): EspnStandingsEntryDto[] {
   if (!data) return [];
   if (Array.isArray(data.children)) {
     for (const child of data.children) {
@@ -97,13 +134,15 @@ function extractStandingsEntries(data: any): any[] {
   return [];
 }
 
-async function fetchRawStandingsJson(slug: string): Promise<any | null> {
+async function fetchRawStandingsJson(
+  slug: string,
+): Promise<EspnStandingsResponseDto | null> {
   const res = await safeFetch(
     `https://site.api.espn.com/apis/v2/sports/soccer/${slug}/standings`,
   );
-  if (!res || !res.ok) return null;
+  if (!res?.ok) return null;
   try {
-    return await res.json();
+    return (await res.json()) as EspnStandingsResponseDto;
   } catch {
     return null;
   }
@@ -117,17 +156,17 @@ async function fetchEspnStandingsBySlug(
 
   if (!Array.isArray(entries) || entries.length === 0) return null;
 
-  const list: TeamStanding[] = entries.map((e: any, idx: number) => {
+  const list: TeamStanding[] = entries.map((e, idx) => {
     const statsMap: { [key: string]: number } = {};
     if (Array.isArray(e.stats)) {
-      e.stats.forEach((st: any) => {
+      e.stats.forEach((st) => {
         const val =
           typeof st.value === "number"
             ? st.value
             : typeof st.displayValue === "string"
               ? parseFloat(st.displayValue)
               : NaN;
-        if (!isNaN(val)) {
+        if (!Number.isNaN(val) && st.name) {
           statsMap[st.name] = val;
         }
       });
@@ -162,9 +201,10 @@ async function fetchEuroLeagueStandingsFromGames(): Promise<TeamStanding[]> {
     const res = await safeFetch(
       `https://api-live.euroleague.net/v2/competitions/E/seasons/${seasonCode}/games`,
     );
-    if (!res || !res.ok) return [];
-    const json = await res.json();
+    if (!res?.ok) return [];
+    const json = (await res.json()) as EuroLeagueGamesResponseDto;
     const games = Array.isArray(json.data) ? json.data : [];
+    await yieldToMain();
 
     const map = new Map<
       string,
@@ -180,7 +220,7 @@ async function fetchEuroLeagueStandingsFromGames(): Promise<TeamStanding[]> {
       }
     >();
 
-    const ensureClub = (club: any) => {
+    const ensureClub = (club?: EuroLeagueClubDto) => {
       const code = club?.code || club?.name;
       if (!code) return null;
       if (!map.has(code)) {
@@ -203,7 +243,7 @@ async function fetchEuroLeagueStandingsFromGames(): Promise<TeamStanding[]> {
       return map.get(code)!;
     };
 
-    games.forEach((g: any) => {
+    games.forEach((g) => {
       const home = ensureClub(g.local?.club);
       const away = ensureClub(g.road?.club);
       if (!home || !away) return;
@@ -259,7 +299,7 @@ async function fetchTbfStandings(
   try {
     const resolved = await resolveTbfLeagueAndTeam(prefix);
     if (!resolved) return [];
-    const json = await safeFetchJson<any>(
+    const json = await safeFetchJson<unknown>(
       `${TBF_API_BASE}/League/get-standings-table?leagueId=${resolved.meta.activityId}&seasonId=${resolved.meta.seasonId}`,
     );
     return parseTbfStandingsJson(json, prefix === "kbsl").standings;
@@ -295,8 +335,9 @@ export const fetchStandingsByLeague = async (
     }
 
     if (result && result.length > 0) {
-      standingsCache.set(league, { data: result, ts: Date.now() });
-      savePersistedStandings(league, result);
+      const fetchedAt = Date.now();
+      standingsCache.set(league, { data: result, ts: fetchedAt });
+      savePersistedStandings(league, result, fetchedAt);
       return result;
     }
 

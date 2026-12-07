@@ -1,11 +1,11 @@
 import { NewsCardSkeleton } from "@/components/ui/Skeleton";
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
-import { NewsData } from "@/types";
+import type { NewsData } from "@/types";
 import { openInAppUrl } from "@/utils/browser";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { memo } from "react";
+import { memo } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -61,10 +61,11 @@ export const HomeNewsSection = memo(function HomeNewsSection({
             <View style={styles.featuredImageWrap}>
               <Image
                 source={{ uri: news[0].image }}
+                recyclingKey={news[0].image}
                 style={styles.featuredNewsImage}
                 contentFit="cover"
                 cachePolicy="memory-disk"
-                transition={200}
+                transition={120}
               />
               <LinearGradient
                 colors={["transparent", "rgba(4, 21, 46, 0.94)"]}
@@ -109,10 +110,11 @@ export const HomeNewsSection = memo(function HomeNewsSection({
                 {item.image ? (
                   <Image
                     source={{ uri: item.image }}
+                    recyclingKey={item.image}
                     style={styles.smallNewsImagePlaceholder}
                     contentFit="cover"
                     cachePolicy="memory-disk"
-                    transition={200}
+                    transition={0}
                   />
                 ) : (
                   <View

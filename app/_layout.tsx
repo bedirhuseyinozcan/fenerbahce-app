@@ -3,7 +3,6 @@ import "@/utils/installStorage";
 import { AnthemPlayerProvider } from "@/context/AnthemPlayerContext";
 import { AppThemeProvider, useAppTheme } from "@/context/ThemeContext";
 import { MiniAnthemPlayer } from "@/features/anthems/components/MiniAnthemPlayer";
-import { useFixturesQuery } from "@/hooks/useSportsQueries";
 import { queryClient, setupQueryFocusManager } from "@/lib/queryClient";
 import {
   getNotificationPrefs,
@@ -21,6 +20,7 @@ import {
   subscribeToNotificationResponses,
   syncUpcomingMatchReminders,
 } from "@/services/notificationService";
+import type { MatchData } from "@/types";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
@@ -33,7 +33,7 @@ import {
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef } from "react";
-import { Platform, View } from "react-native";
+import { InteractionManager, Platform, View } from "react-native";
 import "react-native-reanimated";
 
 export { ErrorBoundary } from "expo-router";
@@ -60,8 +60,14 @@ export default function RootLayout() {
   }, [loaded]);
 
   useEffect(() => {
-    initializeNotifications().catch(() => {});
-    return setupQueryFocusManager();
+    const task = InteractionManager.runAfterInteractions(() => {
+      initializeNotifications().catch(() => {});
+    });
+    const cleanupFocus = setupQueryFocusManager();
+    return () => {
+      task.cancel();
+      cleanupFocus();
+    };
   }, []);
 
   if (!loaded) {
@@ -80,12 +86,10 @@ export default function RootLayout() {
 }
 
 function AutoNotificationSync() {
-  const { data: matches = [] } = useFixturesQuery();
   const syncedRef = useRef(false);
 
   useEffect(() => {
     if (Platform.OS === "web") return;
-    if (syncedRef.current || matches.length === 0) return;
     if (!shouldRunAutoNotificationSync()) {
       syncedRef.current = true;
       return;
@@ -97,23 +101,60 @@ function AutoNotificationSync() {
       return;
     }
 
-    syncedRef.current = true;
-    (async () => {
-      try {
-        let perm = await getNotificationPermissionStatus();
-        if (perm === "undetermined" && !hasPromptedNotificationPermission()) {
-          markNotificationPermissionPrompted();
-          perm = await requestNotificationPermission();
+    let interactionHandle: { cancel: () => void } | null = null;
+
+    const triggerSync = (matches: MatchData[] | undefined) => {
+      if (syncedRef.current || !Array.isArray(matches) || matches.length === 0) {
+        return;
+      }
+      syncedRef.current = true;
+      interactionHandle = InteractionManager.runAfterInteractions(() => {
+        (async () => {
+          try {
+            let perm = await getNotificationPermissionStatus();
+            if (
+              perm === "undetermined" &&
+              !hasPromptedNotificationPermission()
+            ) {
+              markNotificationPermissionPrompted();
+              perm = await requestNotificationPermission();
+            }
+            if (perm === "granted") {
+              await syncUpcomingMatchReminders(matches, prefs);
+              const token = await registerExpoPushTokenAsync();
+              await registerDeviceWithWorker(prefs, token);
+              markAutoNotificationSyncDone();
+            }
+          } catch {}
+        })();
+      });
+    };
+
+    const existing = queryClient.getQueryData<MatchData[]>(["fixtures"]);
+    if (existing && existing.length > 0) {
+      triggerSync(existing);
+      return () => {
+        interactionHandle?.cancel();
+      };
+    }
+
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (syncedRef.current) return;
+      const key = event?.query?.queryKey;
+      if (Array.isArray(key) && key[0] === "fixtures") {
+        const data = event.query.state.data as MatchData[] | undefined;
+        if (data && data.length > 0) {
+          triggerSync(data);
+          unsubscribe();
         }
-        if (perm === "granted") {
-          await syncUpcomingMatchReminders(matches, prefs);
-          const token = await registerExpoPushTokenAsync();
-          await registerDeviceWithWorker(prefs, token);
-          markAutoNotificationSyncDone();
-        }
-      } catch {}
-    })();
-  }, [matches]);
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      interactionHandle?.cancel();
+    };
+  }, []);
 
   return null;
 }

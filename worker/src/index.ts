@@ -46,7 +46,7 @@ function resolveEuroLeagueUtcDate(game: any): string | undefined {
   if (typeof game.utcDate === "string" && game.utcDate.trim()) {
     const raw = game.utcDate.trim();
     const normalized = HAS_TZ_REGEX.test(raw) ? raw : `${raw}Z`;
-    if (!isNaN(Date.parse(normalized))) return normalized;
+    if (!Number.isNaN(Date.parse(normalized))) return normalized;
   }
   if (
     typeof game.localDate === "string" &&
@@ -55,7 +55,7 @@ function resolveEuroLeagueUtcDate(game: any): string | undefined {
     Number.isFinite(game.localTimeZone)
   ) {
     const raw = game.localDate.trim();
-    if (HAS_TZ_REGEX.test(raw) && !isNaN(Date.parse(raw))) return raw;
+    if (HAS_TZ_REGEX.test(raw) && !Number.isNaN(Date.parse(raw))) return raw;
     const m = raw.match(NAIVE_ISO_REGEX);
     if (m) {
       const utcMs =
@@ -73,7 +73,7 @@ function resolveEuroLeagueUtcDate(game: any): string | undefined {
   }
   if (typeof game.date === "string" && game.date.trim()) {
     const raw = game.date.trim();
-    if (HAS_TZ_REGEX.test(raw) && !isNaN(Date.parse(raw))) return raw;
+    if (HAS_TZ_REGEX.test(raw) && !Number.isNaN(Date.parse(raw))) return raw;
     const m = raw.match(NAIVE_ISO_REGEX);
     if (m) {
       const guessUtcMs = Date.UTC(
@@ -157,7 +157,7 @@ async function discoverActiveMatches(): Promise<WatchTargetMeta[]> {
             if (
               state === "in" ||
               (state === "pre" &&
-                !isNaN(startMs) &&
+                !Number.isNaN(startMs) &&
                 startMs - nowMs <= windowMs &&
                 startMs - nowMs >= -windowMs * 3)
             ) {
@@ -197,7 +197,7 @@ async function discoverActiveMatches(): Promise<WatchTargetMeta[]> {
         if (
           isLive ||
           (!g.played &&
-            !isNaN(startMs) &&
+            !Number.isNaN(startMs) &&
             startMs - nowMs <= windowMs &&
             startMs - nowMs >= -windowMs * 3)
         ) {

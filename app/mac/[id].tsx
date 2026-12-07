@@ -13,7 +13,7 @@ import {
 } from "@/services/fanEngagementService";
 import { resolveMatchStatus } from "@/services/fixtureService";
 import { syncPredictionToWorker } from "@/services/predictionLeagueService";
-import { PredictionData } from "@/types";
+import type { PredictionData } from "@/types";
 import {
   triggerSelectionHaptic,
   triggerSuccessHaptic,
@@ -83,7 +83,7 @@ export default function MatchDetailScreen() {
     if (rawFbScore == null) return;
 
     const fbScore = parseInt(String(rawFbScore), 10);
-    if (isNaN(fbScore)) return;
+    if (Number.isNaN(fbScore)) return;
 
     if (prevFbScoreRef.current !== null && fbScore > prevFbScoreRef.current) {
       triggerSuccessHaptic();

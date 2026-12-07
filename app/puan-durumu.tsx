@@ -1,14 +1,17 @@
 import CloudinaryImage from "@/components/CloudinaryImage";
+import { RetryEmptyState } from "@/components/ui/RetryEmptyState";
 import { StandingsSkeleton } from "@/components/ui/Skeleton";
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
 import { useStandingsQuery } from "@/hooks/useSportsQueries";
-import { StandingsLeagueKey } from "@/services/standingsService";
+import type { StandingsLeagueKey } from "@/services/standingsService";
+import type { TeamStanding } from "@/types";
 import { triggerSelectionHaptic } from "@/utils/haptics";
 import { Stack } from "expo-router";
-import React, { useCallback, useState } from "react";
+import { memo, useCallback, useState } from "react";
 import {
   FlatList,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -49,6 +52,159 @@ function getZoneColor(
   return null;
 }
 
+const StandingsRow = memo(function StandingsRow({
+  item,
+  selectedLeague,
+  totalTeams,
+  isBasketball,
+  showWinPct,
+}: {
+  item: TeamStanding;
+  selectedLeague: StandingsLeagueKey;
+  totalTeams: number;
+  isBasketball: boolean;
+  showWinPct: boolean;
+}) {
+  const { theme } = useAppTheme();
+  const isFB = item.teamName.toLowerCase().includes("fenerbah");
+  const winPct =
+    item.played > 0 ? `%${Math.round((item.win / item.played) * 100)}` : "%0";
+  const zoneColor = getZoneColor(selectedLeague, item.rank, totalTeams);
+
+  return (
+    <View
+      style={[
+        styles.row,
+        { borderBottomColor: theme.divider },
+        isFB && { backgroundColor: theme.highlightRow },
+      ]}
+    >
+      <View style={styles.rankCell}>
+        <View
+          style={[
+            styles.zoneIndicator,
+            { backgroundColor: zoneColor || "transparent" },
+          ]}
+        />
+        <Text
+          style={[
+            styles.cellText,
+            styles.tabularNumbers,
+            {
+              fontWeight: "bold",
+              color: isFB ? theme.accent : theme.text,
+            },
+          ]}
+        >
+          {item.rank}
+        </Text>
+      </View>
+      <View style={styles.teamCell}>
+        <CloudinaryImage
+          publicId={item.badge}
+          style={styles.teamBadge}
+          contentFit="contain"
+        />
+        <Text
+          style={[
+            styles.cellText,
+            {
+              color: theme.text,
+              fontWeight: isFB ? "800" : "normal",
+            },
+          ]}
+          numberOfLines={1}
+        >
+          {item.teamName}
+        </Text>
+      </View>
+      <Text
+        style={[
+          styles.cellText,
+          styles.tabularNumbers,
+          {
+            flex: 0.8,
+            textAlign: "center",
+            color: theme.secondaryText,
+          },
+        ]}
+      >
+        {item.played}
+      </Text>
+      <Text
+        style={[
+          styles.cellText,
+          styles.tabularNumbers,
+          {
+            flex: 0.8,
+            textAlign: "center",
+            color: theme.secondaryText,
+          },
+        ]}
+      >
+        {item.win}
+      </Text>
+      {!isBasketball && (
+        <Text
+          style={[
+            styles.cellText,
+            styles.tabularNumbers,
+            {
+              flex: 0.8,
+              textAlign: "center",
+              color: theme.secondaryText,
+            },
+          ]}
+        >
+          {item.draw}
+        </Text>
+      )}
+      <Text
+        style={[
+          styles.cellText,
+          styles.tabularNumbers,
+          {
+            flex: 0.8,
+            textAlign: "center",
+            color: theme.secondaryText,
+          },
+        ]}
+      >
+        {item.loss}
+      </Text>
+      <Text
+        style={[
+          styles.cellText,
+          styles.tabularNumbers,
+          {
+            flex: 1,
+            textAlign: "center",
+            color: theme.secondaryText,
+          },
+        ]}
+      >
+        {item.goalDifference > 0
+          ? `+${item.goalDifference}`
+          : item.goalDifference}
+      </Text>
+      <Text
+        style={[
+          styles.cellText,
+          styles.tabularNumbers,
+          {
+            flex: 1,
+            textAlign: "center",
+            fontWeight: "bold",
+            color: theme.text,
+          },
+        ]}
+      >
+        {showWinPct ? winPct : item.points}
+      </Text>
+    </View>
+  );
+});
+
 export default function PuanDurumuScreen() {
   const { theme, brand } = useAppTheme();
   const [selectedLeague, setSelectedLeague] =
@@ -77,6 +233,19 @@ export default function PuanDurumuScreen() {
     selectedLeague === "bsl" ||
     selectedLeague === "kbsl";
   const showWinPct = selectedLeague === "euroleague";
+
+  const renderStandingRow = useCallback(
+    ({ item }: { item: TeamStanding }) => (
+      <StandingsRow
+        item={item}
+        selectedLeague={selectedLeague}
+        totalTeams={standings.length}
+        isBasketball={isBasketball}
+        showWinPct={showWinPct}
+      />
+    ),
+    [selectedLeague, standings.length, isBasketball, showWinPct],
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -213,6 +382,11 @@ export default function PuanDurumuScreen() {
             data={standings}
             keyExtractor={(item) => item.teamId}
             showsVerticalScrollIndicator={false}
+            initialNumToRender={16}
+            maxToRenderPerBatch={12}
+            updateCellsBatchingPeriod={50}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS === "android"}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
@@ -222,157 +396,13 @@ export default function PuanDurumuScreen() {
               />
             }
             ListEmptyComponent={
-              <View style={{ padding: 32, alignItems: "center" }}>
-                <Text style={{ color: theme.secondaryText, fontSize: 13 }}>
-                  Bu turnuva için güncel puan tablosu verisi bulunamadı.
-                </Text>
-              </View>
+              <RetryEmptyState
+                icon="trophy-outline"
+                message="Bu turnuva için güncel puan tablosu verisi bulunamadı."
+                onRetry={onRefresh}
+              />
             }
-            renderItem={({ item }) => {
-              const isFB = item.teamName.toLowerCase().includes("fenerbah");
-              const winPct =
-                item.played > 0
-                  ? `%${Math.round((item.win / item.played) * 100)}`
-                  : "%0";
-              const zoneColor = getZoneColor(
-                selectedLeague,
-                item.rank,
-                standings.length,
-              );
-
-              return (
-                <View
-                  style={[
-                    styles.row,
-                    { borderBottomColor: theme.divider },
-                    isFB && { backgroundColor: theme.highlightRow },
-                  ]}
-                >
-                  <View style={styles.rankCell}>
-                    <View
-                      style={[
-                        styles.zoneIndicator,
-                        { backgroundColor: zoneColor || "transparent" },
-                      ]}
-                    />
-                    <Text
-                      style={[
-                        styles.cellText,
-                        styles.tabularNumbers,
-                        {
-                          fontWeight: "bold",
-                          color: isFB ? theme.accent : theme.text,
-                        },
-                      ]}
-                    >
-                      {item.rank}
-                    </Text>
-                  </View>
-                  <View style={styles.teamCell}>
-                    <CloudinaryImage
-                      publicId={item.badge}
-                      style={{ width: 22, height: 22, marginRight: 8 }}
-                      contentFit="contain"
-                    />
-                    <Text
-                      style={[
-                        styles.cellText,
-                        {
-                          color: theme.text,
-                          fontWeight: isFB ? "800" : "normal",
-                        },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {item.teamName}
-                    </Text>
-                  </View>
-                  <Text
-                    style={[
-                      styles.cellText,
-                      styles.tabularNumbers,
-                      {
-                        flex: 0.8,
-                        textAlign: "center",
-                        color: theme.secondaryText,
-                      },
-                    ]}
-                  >
-                    {item.played}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.cellText,
-                      styles.tabularNumbers,
-                      {
-                        flex: 0.8,
-                        textAlign: "center",
-                        color: theme.secondaryText,
-                      },
-                    ]}
-                  >
-                    {item.win}
-                  </Text>
-                  {!isBasketball && (
-                    <Text
-                      style={[
-                        styles.cellText,
-                        styles.tabularNumbers,
-                        {
-                          flex: 0.8,
-                          textAlign: "center",
-                          color: theme.secondaryText,
-                        },
-                      ]}
-                    >
-                      {item.draw}
-                    </Text>
-                  )}
-                  <Text
-                    style={[
-                      styles.cellText,
-                      styles.tabularNumbers,
-                      {
-                        flex: 0.8,
-                        textAlign: "center",
-                        color: theme.secondaryText,
-                      },
-                    ]}
-                  >
-                    {item.loss}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.cellText,
-                      styles.tabularNumbers,
-                      {
-                        flex: 1,
-                        textAlign: "center",
-                        color: theme.secondaryText,
-                      },
-                    ]}
-                  >
-                    {item.goalDifference > 0
-                      ? `+${item.goalDifference}`
-                      : item.goalDifference}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.cellText,
-                      styles.tabularNumbers,
-                      {
-                        flex: 1,
-                        textAlign: "center",
-                        fontWeight: "bold",
-                        color: theme.text,
-                      },
-                    ]}
-                  >
-                    {showWinPct ? winPct : item.points}
-                  </Text>
-                </View>
-              );
-            }}
+            renderItem={renderStandingRow}
           />
         </View>
       )}
@@ -447,6 +477,11 @@ const styles = StyleSheet.create({
     flex: 3,
     flexDirection: "row",
     alignItems: "center",
+  },
+  teamBadge: {
+    width: 22,
+    height: 22,
+    marginRight: 8,
   },
   cellText: {
     fontSize: 12,

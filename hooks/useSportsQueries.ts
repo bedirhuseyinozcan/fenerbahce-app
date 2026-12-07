@@ -5,6 +5,7 @@ import {
 import {
   fetchFixtures,
   getCachedFixturesSync,
+  getCachedFixturesUpdatedAtSync,
   isMatchInActiveWindow,
   resolveMatchStatus,
 } from "@/services/fixtureService";
@@ -12,14 +13,19 @@ import {
   getInstantMatchPreview,
   getMatchDetail,
 } from "@/services/matchDetailService";
-import { fetchNews, getCachedNewsSync } from "@/services/newsService";
+import {
+  fetchNews,
+  getCachedNewsSync,
+  getCachedNewsUpdatedAtSync,
+} from "@/services/newsService";
 import {
   fetchStandingsByLeague,
   getCachedStandingsSync,
-  StandingsLeagueKey,
+  getCachedStandingsUpdatedAtSync,
+  type StandingsLeagueKey,
 } from "@/services/standingsService";
 import { fetchKadikoyWeather } from "@/services/weatherService";
-import { AthleteBranch, MatchData, MatchDetailData } from "@/types";
+import type { AthleteBranch, MatchData, MatchDetailData } from "@/types";
 import { useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
 
@@ -49,7 +55,9 @@ export function useFixturesQuery() {
     queryKey: ["fixtures"],
     queryFn: () => fetchFixtures(true),
     initialData: () => getCachedFixturesSync() ?? undefined,
-    initialDataUpdatedAt: 0,
+    initialDataUpdatedAt: () => getCachedFixturesUpdatedAtSync(),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
     refetchInterval: (query) =>
       computeFixturesPollingInterval(query.state.data, isFocused),
   });
@@ -62,6 +70,7 @@ export function useMatchDetailQuery(matchId: string) {
     queryKey: ["matchDetail", matchId],
     queryFn: () => getMatchDetail(matchId, true),
     placeholderData: () => getInstantMatchPreview(matchId) ?? undefined,
+    staleTime: 20_000,
     refetchInterval: (query) => {
       if (!isFocused) return false;
       const data = query.state.data as MatchDetailData | undefined;
@@ -70,7 +79,7 @@ export function useMatchDetailQuery(matchId: string) {
       if (status === "live") return 15_000;
       if (status === "upcoming" && data.rawDate) {
         const diff = new Date(data.rawDate).getTime() - Date.now();
-        if (!isNaN(diff) && diff > -TWO_HOURS_MS && diff < TWO_HOURS_MS) {
+        if (!Number.isNaN(diff) && diff > -TWO_HOURS_MS && diff < TWO_HOURS_MS) {
           return 30_000;
         }
       }
@@ -84,8 +93,9 @@ export function useStandingsQuery(league: StandingsLeagueKey) {
     queryKey: ["standings", league],
     queryFn: () => fetchStandingsByLeague(league, true),
     initialData: () => getCachedStandingsSync(league) ?? undefined,
-    initialDataUpdatedAt: 0,
-    staleTime: 60_000,
+    initialDataUpdatedAt: () => getCachedStandingsUpdatedAtSync(league),
+    staleTime: 2 * 60_000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -94,8 +104,9 @@ export function useNewsQuery() {
     queryKey: ["news"],
     queryFn: () => fetchNews(true),
     initialData: () => getCachedNewsSync() ?? undefined,
-    initialDataUpdatedAt: 0,
-    staleTime: 2 * 60_000,
+    initialDataUpdatedAt: () => getCachedNewsUpdatedAtSync(),
+    staleTime: 3 * 60_000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -105,6 +116,7 @@ export function useAthletesQuery(branch: AthleteBranch | "Tümü") {
     queryFn: () => fetchAthletes(branch),
     placeholderData: () => getFallbackAthletesByBranch(branch),
     staleTime: 10 * 60_000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -114,5 +126,6 @@ export function useKadikoyWeatherQuery(enabled: boolean) {
     queryFn: fetchKadikoyWeather,
     enabled,
     staleTime: 15 * 60_000,
+    refetchOnWindowFocus: false,
   });
 }

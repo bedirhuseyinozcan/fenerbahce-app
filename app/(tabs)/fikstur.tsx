@@ -1,14 +1,15 @@
 import MatchCard from "@/components/MatchCard";
 import { LivePulseDot } from "@/components/ui/LivePulseDot";
+import { RetryEmptyState } from "@/components/ui/RetryEmptyState";
 import { MatchCardSkeleton } from "@/components/ui/Skeleton";
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
 import { useFixturesQuery } from "@/hooks/useSportsQueries";
 import { resolveMatchStatus } from "@/services/fixtureService";
-import { MatchData } from "@/types";
+import type { MatchData } from "@/types";
 import { triggerSelectionHaptic } from "@/utils/haptics";
 import { useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   FlatList,
   Platform,
@@ -50,11 +51,6 @@ export default function FiksturScreen() {
     }
   }, [refetch]);
 
-  const isLiveOrUpcoming = (m: MatchData) => {
-    const st = resolveMatchStatus(m);
-    return st === "live" || st === "upcoming";
-  };
-
   const matchesBranchAndSub = useCallback(
     (m: MatchData) => {
       if (selectedBranch !== "Tümü" && m.branch !== selectedBranch) return false;
@@ -69,29 +65,47 @@ export default function FiksturScreen() {
     [selectedBranch, basketSubFilter],
   );
 
-  const hasLiveInSelectedBranch = useMemo(() => {
-    return matches.some(
-      (m) => matchesBranchAndSub(m) && resolveMatchStatus(m) === "live",
-    );
+  const {
+    hasLiveInSelectedBranch,
+    upcomingMatches,
+    pastMatches,
+  } = useMemo(() => {
+    let hasLive = false;
+    const upcoming: MatchData[] = [];
+    const past: MatchData[] = [];
+
+    for (let i = 0; i < matches.length; i++) {
+      const m = matches[i];
+      if (!matchesBranchAndSub(m)) continue;
+      const st = resolveMatchStatus(m);
+      if (st === "live") {
+        hasLive = true;
+        upcoming.push(m);
+      } else if (st === "upcoming") {
+        upcoming.push(m);
+      } else {
+        past.push(m);
+      }
+    }
+
+    return {
+      hasLiveInSelectedBranch: hasLive,
+      upcomingMatches: upcoming,
+      pastMatches: past,
+    };
   }, [matches, matchesBranchAndSub]);
 
-  const upcomingCount = useMemo(() => {
-    return matches.filter((m) => matchesBranchAndSub(m) && isLiveOrUpcoming(m))
-      .length;
-  }, [matches, matchesBranchAndSub]);
+  const upcomingCount = upcomingMatches.length;
+  const pastCount = pastMatches.length;
+  const filteredMatches =
+    statusTab === "upcoming" ? upcomingMatches : pastMatches;
 
-  const pastCount = useMemo(() => {
-    return matches.filter((m) => matchesBranchAndSub(m) && !isLiveOrUpcoming(m))
-      .length;
-  }, [matches, matchesBranchAndSub]);
-
-  const filteredMatches = useMemo(() => {
-    return matches.filter((match) => {
-      if (!matchesBranchAndSub(match)) return false;
-      const upcomingOrLive = isLiveOrUpcoming(match);
-      return statusTab === "upcoming" ? upcomingOrLive : !upcomingOrLive;
-    });
-  }, [matches, matchesBranchAndSub, statusTab]);
+  const handleOpenMatch = useCallback(
+    (matchId: string) => {
+      router.push(`/mac/${matchId}` as any);
+    },
+    [router],
+  );
 
   const renderMatchItem = useCallback(
     ({ item }: { item: MatchData }) => (
@@ -113,11 +127,11 @@ export default function FiksturScreen() {
           status={item.status}
           liveClock={item.liveClock}
           isFullWidth={true}
-          onPress={() => router.push(`/mac/${item.id}` as any)}
+          onPressMatch={handleOpenMatch}
         />
       </View>
     ),
-    [router],
+    [handleOpenMatch],
   );
 
   return (
@@ -299,7 +313,8 @@ export default function FiksturScreen() {
           ]}
           showsVerticalScrollIndicator={false}
           initialNumToRender={8}
-          maxToRenderPerBatch={8}
+          maxToRenderPerBatch={6}
+          updateCellsBatchingPeriod={50}
           windowSize={7}
           removeClippedSubviews={Platform.OS === "android"}
           refreshControl={
@@ -312,14 +327,15 @@ export default function FiksturScreen() {
           }
           renderItem={renderMatchItem}
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={{ fontSize: 32, marginBottom: 8 }}>📅</Text>
-              <Text style={[styles.emptyText, { color: theme.text }]}>
-                {statusTab === "upcoming"
+            <RetryEmptyState
+              icon="calendar-outline"
+              message={
+                statusTab === "upcoming"
                   ? "Bu branşta planlanmış gelecek maç bulunamadı."
-                  : "Bu branşta kayıtlı bitmiş maç bulunamadı."}
-              </Text>
-            </View>
+                  : "Bu branşta kayıtlı bitmiş maç bulunamadı."
+              }
+              onRetry={onRefresh}
+            />
           }
         />
       )}

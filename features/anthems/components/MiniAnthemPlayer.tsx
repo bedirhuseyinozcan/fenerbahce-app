@@ -1,10 +1,14 @@
 import { Radius } from "@/constants/theme";
-import { useAnthemPlayer } from "@/context/AnthemPlayerContext";
+import {
+  useAnthemControls,
+  useAnthemProgress,
+} from "@/context/AnthemPlayerContext";
 import { useAppTheme } from "@/context/ThemeContext";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useSegments } from "expo-router";
+import { memo } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -14,18 +18,66 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-export function MiniAnthemPlayer() {
+const MiniProgressBar = memo(function MiniProgressBar({
+  color,
+}: {
+  color: string;
+}) {
+  const { progressPercent } = useAnthemProgress();
+  return (
+    <View style={styles.progressTrack}>
+      <View
+        style={[
+          styles.progressFill,
+          { width: `${progressPercent}%`, backgroundColor: color },
+        ]}
+      />
+    </View>
+  );
+});
+
+const MiniPlayButton = memo(function MiniPlayButton({
+  isPlaying,
+  onPress,
+  bgColor,
+  iconColor,
+}: {
+  isPlaying: boolean;
+  onPress: () => void;
+  bgColor: string;
+  iconColor: string;
+}) {
+  const { isBuffering } = useAnthemProgress();
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      style={[styles.playBtn, { backgroundColor: bgColor }]}
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+    >
+      {isBuffering ? (
+        <ActivityIndicator size="small" color={iconColor} />
+      ) : (
+        <Ionicons
+          name={isPlaying ? "pause" : "play"}
+          size={16}
+          color={iconColor}
+          style={{ marginLeft: isPlaying ? 0 : 1.5 }}
+        />
+      )}
+    </TouchableOpacity>
+  );
+});
+
+export const MiniAnthemPlayer = memo(function MiniAnthemPlayer() {
   const {
     currentTrack,
     isPlaying,
-    isBuffering,
-    progressPercent,
     hasActivated,
     miniDismissed,
     togglePlay,
     playNext,
     dismissMiniPlayer,
-  } = useAnthemPlayer();
+  } = useAnthemControls();
   const { brand } = useAppTheme();
   const segments = useSegments();
   const insets = useSafeAreaInsets();
@@ -54,14 +106,7 @@ export function MiniAnthemPlayer() {
         end={{ x: 1, y: 0 }}
         style={[styles.bar, { borderColor: "rgba(255, 237, 0, 0.35)" }]}
       >
-        <View style={styles.progressTrack}>
-          <View
-            style={[
-              styles.progressFill,
-              { width: `${progressPercent}%`, backgroundColor: brand.yellow },
-            ]}
-          />
-        </View>
+        <MiniProgressBar color={brand.yellow} />
 
         <View style={styles.contentRow}>
           <TouchableOpacity
@@ -73,6 +118,7 @@ export function MiniAnthemPlayer() {
               source={{ uri: currentTrack.coverImage }}
               style={[styles.cover, { borderColor: brand.yellow }]}
               contentFit="cover"
+              cachePolicy="memory-disk"
             />
             <View style={styles.textCol}>
               <Text style={styles.title} numberOfLines={1}>
@@ -85,22 +131,12 @@ export function MiniAnthemPlayer() {
           </TouchableOpacity>
 
           <View style={styles.controls}>
-            <TouchableOpacity
+            <MiniPlayButton
+              isPlaying={isPlaying}
               onPress={togglePlay}
-              style={[styles.playBtn, { backgroundColor: brand.yellow }]}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              {isBuffering ? (
-                <ActivityIndicator size="small" color={brand.navy} />
-              ) : (
-                <Ionicons
-                  name={isPlaying ? "pause" : "play"}
-                  size={16}
-                  color={brand.navy}
-                  style={{ marginLeft: isPlaying ? 0 : 1.5 }}
-                />
-              )}
-            </TouchableOpacity>
+              bgColor={brand.yellow}
+              iconColor={brand.navy}
+            />
 
             <TouchableOpacity
               onPress={playNext}
@@ -122,7 +158,7 @@ export function MiniAnthemPlayer() {
       </LinearGradient>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   wrapper: {
@@ -135,11 +171,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     borderWidth: 1,
     overflow: "hidden",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 10,
+    elevation: 6,
   },
   progressTrack: {
     height: 2.5,

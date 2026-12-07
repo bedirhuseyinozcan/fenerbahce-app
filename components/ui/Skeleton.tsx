@@ -1,14 +1,45 @@
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
-import { useEffect } from "react";
-import { StyleProp, StyleSheet, View, ViewStyle } from "react-native";
+import type React from "react";
+import { memo, useEffect } from "react";
+import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
+
+interface SkeletonPulseProps {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+}
+
+const SkeletonPulse = memo(function SkeletonPulse({
+  children,
+  style,
+}: SkeletonPulseProps) {
+  const opacity = useSharedValue(0.45);
+
+  useEffect(() => {
+    opacity.value = withRepeat(
+      withTiming(0.92, { duration: 850, easing: Easing.inOut(Easing.ease) }),
+      -1,
+      true,
+    );
+    return () => {
+      cancelAnimation(opacity);
+    };
+  }, [opacity]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+  }));
+
+  return <Animated.View style={[animStyle, style]}>{children}</Animated.View>;
+});
 
 interface SkeletonBoxProps {
   width?: number | `${number}%`;
@@ -17,29 +48,16 @@ interface SkeletonBoxProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export function SkeletonBox({
+export const SkeletonBox = memo(function SkeletonBox({
   width = "100%",
   height,
   borderRadius = Radius.sm,
   style,
 }: SkeletonBoxProps) {
   const { theme } = useAppTheme();
-  const opacity = useSharedValue(0.45);
-
-  useEffect(() => {
-    opacity.value = withRepeat(
-      withTiming(0.95, { duration: 850, easing: Easing.inOut(Easing.ease) }),
-      -1,
-      true,
-    );
-  }, [opacity]);
-
-  const animStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-  }));
 
   return (
-    <Animated.View
+    <View
       style={[
         {
           width,
@@ -47,16 +65,15 @@ export function SkeletonBox({
           borderRadius,
           backgroundColor: theme.skeletonBase,
         },
-        animStyle,
         style,
       ]}
     />
   );
-}
+});
 
-export function HeroSkeleton() {
+export const HeroSkeleton = memo(function HeroSkeleton() {
   return (
-    <View style={styles.heroSkeleton}>
+    <SkeletonPulse style={styles.heroSkeleton}>
       <SkeletonBox width={180} height={24} borderRadius={12} />
       <View style={styles.heroRow}>
         <View style={styles.heroTeamCol}>
@@ -88,11 +105,11 @@ export function HeroSkeleton() {
         </View>
       </View>
       <SkeletonBox width="100%" height={56} borderRadius={14} />
-    </View>
+    </SkeletonPulse>
   );
-}
+});
 
-export function MatchCardSkeleton({
+export const MatchCardSkeleton = memo(function MatchCardSkeleton({
   fullWidth = false,
 }: {
   fullWidth?: boolean;
@@ -110,29 +127,35 @@ export function MatchCardSkeleton({
         },
       ]}
     >
-      <View style={styles.rowBetween}>
-        <SkeletonBox width={64} height={12} />
-        <SkeletonBox width={110} height={12} />
-      </View>
-      <View style={[styles.rowBetween, { marginTop: 16 }]}>
-        <View style={styles.centerCol}>
-          <SkeletonBox width={42} height={42} borderRadius={21} />
-          <SkeletonBox width={68} height={10} style={{ marginTop: 8 }} />
+      <SkeletonPulse>
+        <View style={styles.rowBetween}>
+          <SkeletonBox width={64} height={12} />
+          <SkeletonBox width={110} height={12} />
         </View>
-        <View style={styles.centerCol}>
-          <SkeletonBox width={60} height={22} />
-          <SkeletonBox width={80} height={10} style={{ marginTop: 8 }} />
+        <View style={[styles.rowBetween, { marginTop: 16 }]}>
+          <View style={styles.centerCol}>
+            <SkeletonBox width={42} height={42} borderRadius={21} />
+            <SkeletonBox width={68} height={10} style={{ marginTop: 8 }} />
+          </View>
+          <View style={styles.centerCol}>
+            <SkeletonBox width={60} height={22} />
+            <SkeletonBox width={80} height={10} style={{ marginTop: 8 }} />
+          </View>
+          <View style={styles.centerCol}>
+            <SkeletonBox width={42} height={42} borderRadius={21} />
+            <SkeletonBox width={68} height={10} style={{ marginTop: 8 }} />
+          </View>
         </View>
-        <View style={styles.centerCol}>
-          <SkeletonBox width={42} height={42} borderRadius={21} />
-          <SkeletonBox width={68} height={10} style={{ marginTop: 8 }} />
-        </View>
-      </View>
+      </SkeletonPulse>
     </View>
   );
-}
+});
 
-export function StandingsSkeleton({ rows = 5 }: { rows?: number }) {
+export const StandingsSkeleton = memo(function StandingsSkeleton({
+  rows = 5,
+}: {
+  rows?: number;
+}) {
   const { theme } = useAppTheme();
   return (
     <View
@@ -141,21 +164,27 @@ export function StandingsSkeleton({ rows = 5 }: { rows?: number }) {
         { backgroundColor: theme.cardBackground, borderColor: theme.border },
       ]}
     >
-      {Array.from({ length: rows }).map((_, i) => (
-        <View key={i} style={styles.standingsRow}>
-          <SkeletonBox width={18} height={14} />
-          <SkeletonBox width={22} height={22} borderRadius={11} />
-          <SkeletonBox width="45%" height={14} />
-          <SkeletonBox width={22} height={14} style={{ marginLeft: "auto" }} />
-          <SkeletonBox width={22} height={14} />
-          <SkeletonBox width={26} height={14} />
-        </View>
-      ))}
+      <SkeletonPulse>
+        {Array.from({ length: rows }).map((_, i) => (
+          <View key={i} style={styles.standingsRow}>
+            <SkeletonBox width={18} height={14} />
+            <SkeletonBox width={22} height={22} borderRadius={11} />
+            <SkeletonBox width="45%" height={14} />
+            <SkeletonBox
+              width={22}
+              height={14}
+              style={{ marginLeft: "auto" }}
+            />
+            <SkeletonBox width={22} height={14} />
+            <SkeletonBox width={26} height={14} />
+          </View>
+        ))}
+      </SkeletonPulse>
     </View>
   );
-}
+});
 
-export function NewsCardSkeleton() {
+export const NewsCardSkeleton = memo(function NewsCardSkeleton() {
   const { theme } = useAppTheme();
   return (
     <View
@@ -164,18 +193,20 @@ export function NewsCardSkeleton() {
         { backgroundColor: theme.cardBackground, borderColor: theme.border },
       ]}
     >
-      <SkeletonBox width={104} height={104} borderRadius={0} />
-      <View style={styles.newsBody}>
-        <SkeletonBox width={64} height={12} />
-        <SkeletonBox width="95%" height={15} style={{ marginTop: 8 }} />
-        <SkeletonBox width="70%" height={15} style={{ marginTop: 6 }} />
-        <SkeletonBox width={90} height={10} style={{ marginTop: "auto" }} />
-      </View>
+      <SkeletonPulse style={styles.newsPulseRow}>
+        <SkeletonBox width={104} height={104} borderRadius={0} />
+        <View style={styles.newsBody}>
+          <SkeletonBox width={64} height={12} />
+          <SkeletonBox width="95%" height={15} style={{ marginTop: 8 }} />
+          <SkeletonBox width="70%" height={15} style={{ marginTop: 6 }} />
+          <SkeletonBox width={90} height={10} style={{ marginTop: "auto" }} />
+        </View>
+      </SkeletonPulse>
     </View>
   );
-}
+});
 
-export function AthleteCardSkeleton() {
+export const AthleteCardSkeleton = memo(function AthleteCardSkeleton() {
   const { theme } = useAppTheme();
   return (
     <View
@@ -184,14 +215,16 @@ export function AthleteCardSkeleton() {
         { backgroundColor: theme.cardBackground, borderColor: theme.border },
       ]}
     >
-      <SkeletonBox width={40} height={40} borderRadius={20} />
-      <View style={{ flex: 1, marginLeft: 12, gap: 6 }}>
-        <SkeletonBox width="60%" height={15} />
-        <SkeletonBox width="38%" height={12} />
-      </View>
+      <SkeletonPulse style={styles.athletePulseRow}>
+        <SkeletonBox width={40} height={40} borderRadius={20} />
+        <View style={{ flex: 1, marginLeft: 12, gap: 6 }}>
+          <SkeletonBox width="60%" height={15} />
+          <SkeletonBox width="38%" height={12} />
+        </View>
+      </SkeletonPulse>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   heroSkeleton: {
@@ -240,23 +273,28 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   newsCard: {
-    flexDirection: "row",
     borderRadius: Radius.md,
     borderWidth: 1,
     overflow: "hidden",
     marginBottom: 12,
     height: 104,
   },
+  newsPulseRow: {
+    flexDirection: "row",
+    flex: 1,
+  },
   newsBody: {
     flex: 1,
     padding: 12,
   },
   athleteCard: {
-    flexDirection: "row",
-    alignItems: "center",
     padding: 14,
     borderRadius: Radius.md,
     borderWidth: 1,
     marginBottom: 10,
+  },
+  athletePulseRow: {
+    flexDirection: "row",
+    alignItems: "center",
   },
 });

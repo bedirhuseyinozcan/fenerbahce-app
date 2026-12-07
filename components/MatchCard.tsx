@@ -3,8 +3,8 @@ import { LivePill } from "@/components/ui/LivePulseDot";
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
 import { resolveMatchStatus } from "@/services/fixtureService";
-import { MatchStatus } from "@/types";
-import React, { memo } from "react";
+import type { MatchStatus } from "@/types";
+import { memo, useCallback } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 interface MatchCardProps {
@@ -25,9 +25,11 @@ interface MatchCardProps {
   liveClock?: string;
   isFullWidth?: boolean;
   onPress?: () => void;
+  onPressMatch?: (matchId: string) => void;
 }
 
 const MatchCard = memo(function MatchCard({
+  id,
   homeTeam,
   homeLogo,
   homeScore,
@@ -44,6 +46,7 @@ const MatchCard = memo(function MatchCard({
   liveClock,
   isFullWidth = false,
   onPress,
+  onPressMatch,
 }: MatchCardProps) {
   const { theme, brand } = useAppTheme();
 
@@ -54,11 +57,20 @@ const MatchCard = memo(function MatchCard({
     resolvedStatus === "finished" ||
     (homeScore != null && awayScore != null);
 
+  const isPressable = Boolean(onPress || (onPressMatch && id));
+  const handlePress = useCallback(() => {
+    if (onPress) {
+      onPress();
+    } else if (onPressMatch && id) {
+      onPressMatch(id);
+    }
+  }, [id, onPress, onPressMatch]);
+
   return (
     <TouchableOpacity
-      activeOpacity={onPress ? 0.85 : 1}
-      onPress={onPress}
-      disabled={!onPress}
+      activeOpacity={isPressable ? 0.85 : 1}
+      onPress={isPressable ? handlePress : undefined}
+      disabled={!isPressable}
       style={[
         styles.card,
         {
@@ -200,11 +212,6 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     padding: 13,
     marginVertical: 6,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 5,
-    elevation: 2,
     flexDirection: "column",
   },
   topBar: {

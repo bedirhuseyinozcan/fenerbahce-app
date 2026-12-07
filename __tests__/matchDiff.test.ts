@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   diffEuroLeagueSnapshot,
   diffFootballSnapshot,
-  EuroLeagueSnapshot,
-  FootballSnapshot,
+  type EuroLeagueSnapshot,
+  type FootballSnapshot,
 } from "../worker/src/matchDiff";
 
 describe("worker/src/matchDiff", () => {

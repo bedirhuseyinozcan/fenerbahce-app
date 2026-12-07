@@ -3,15 +3,16 @@ import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
 import { useAthletesQuery } from "@/hooks/useSportsQueries";
 import { LIVE_ROSTER_BRANCHES } from "@/services/athleteService";
-import { Athlete, AthleteBranch } from "@/types";
+import type { Athlete, AthleteBranch } from "@/types";
 import { triggerSelectionHaptic } from "@/utils/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
 import { Stack } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import {
   FlatList,
   Modal,
+  Platform,
   RefreshControl,
   StyleSheet,
   Text,
@@ -28,6 +29,74 @@ const BRANCH_TABS: { key: AthleteBranch; label: string; emoji: string }[] = [
   { key: "Erkek Voleybol", label: "Erkek Voleybol", emoji: "🏐" },
   { key: "Kadın Futbol", label: "Kadın Futbol", emoji: "⚽" },
 ];
+
+const AthleteListCard = memo(function AthleteListCard({
+  item,
+  onSelect,
+}: {
+  item: Athlete;
+  onSelect: (athlete: Athlete) => void;
+}) {
+  const { theme, brand } = useAppTheme();
+
+  return (
+    <TouchableOpacity
+      style={[
+        styles.athleteCard,
+        {
+          backgroundColor: theme.cardBackground,
+          borderColor: theme.border,
+        },
+      ]}
+      onPress={() => onSelect(item)}
+      activeOpacity={0.75}
+    >
+      {item.image ? (
+        <Image
+          source={{ uri: item.image }}
+          recyclingKey={item.image}
+          style={[styles.athleteImage, { borderColor: brand.yellow }]}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={0}
+        />
+      ) : (
+        <View
+          style={[
+            styles.numberBadge,
+            { backgroundColor: brand.navy, borderColor: brand.yellow },
+          ]}
+        >
+          <Text style={[styles.numberText, { color: brand.yellow }]}>
+            {item.number}
+          </Text>
+        </View>
+      )}
+      <View style={styles.athleteInfo}>
+        <Text
+          style={[styles.athleteName, { color: theme.text }]}
+          numberOfLines={1}
+        >
+          {item.name}
+        </Text>
+        <View style={styles.athleteMetaRow}>
+          <View style={[styles.posBadge, { backgroundColor: theme.badgeBg }]}>
+            <Text style={[styles.posText, { color: theme.badgeText }]}>
+              {item.position}
+            </Text>
+          </View>
+          {item.country && (
+            <Text style={[styles.countryText, { color: theme.secondaryText }]}>
+              📍 {item.country}
+            </Text>
+          )}
+        </View>
+      </View>
+
+      <Ionicons name="chevron-forward" size={18} color={theme.secondaryText} />
+    </TouchableOpacity>
+  );
+});
 
 export default function SporcularScreen() {
   const { theme, brand } = useAppTheme();
@@ -79,15 +148,28 @@ export default function SporcularScreen() {
   }, [selectedBranch]);
 
   const filteredAthletes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return athletes.filter((a) => {
       const matchesCategory =
         selectedCategory === "Tümü" || a.category === selectedCategory;
       const matchesSearch =
-        a.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        String(a.number).includes(searchQuery);
+        !q ||
+        a.name.toLowerCase().includes(q) ||
+        String(a.number).includes(q);
       return matchesCategory && matchesSearch;
     });
   }, [athletes, selectedCategory, searchQuery]);
+
+  const handleSelectAthlete = useCallback((athlete: Athlete) => {
+    setSelectedAthlete(athlete);
+  }, []);
+
+  const renderAthleteItem = useCallback(
+    ({ item }: { item: Athlete }) => (
+      <AthleteListCard item={item} onSelect={handleSelectAthlete} />
+    ),
+    [handleSelectAthlete],
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -251,6 +333,11 @@ export default function SporcularScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
+          updateCellsBatchingPeriod={50}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === "android"}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -259,71 +346,7 @@ export default function SporcularScreen() {
               colors={[brand.navy, brand.yellow]}
             />
           }
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={[
-                styles.athleteCard,
-                {
-                  backgroundColor: theme.cardBackground,
-                  borderColor: theme.border,
-                },
-              ]}
-              onPress={() => setSelectedAthlete(item)}
-              activeOpacity={0.75}
-            >
-              {item.image ? (
-                <Image
-                  source={{ uri: item.image }}
-                  style={[styles.athleteImage, { borderColor: brand.yellow }]}
-                  contentFit="cover"
-                />
-              ) : (
-                <View
-                  style={[
-                    styles.numberBadge,
-                    { backgroundColor: brand.navy, borderColor: brand.yellow },
-                  ]}
-                >
-                  <Text style={[styles.numberText, { color: brand.yellow }]}>
-                    {item.number}
-                  </Text>
-                </View>
-              )}
-              <View style={styles.athleteInfo}>
-                <Text
-                  style={[styles.athleteName, { color: theme.text }]}
-                  numberOfLines={1}
-                >
-                  {item.name}
-                </Text>
-                <View style={styles.athleteMetaRow}>
-                  <View
-                    style={[styles.posBadge, { backgroundColor: theme.badgeBg }]}
-                  >
-                    <Text style={[styles.posText, { color: theme.badgeText }]}>
-                      {item.position}
-                    </Text>
-                  </View>
-                  {item.country && (
-                    <Text
-                      style={[
-                        styles.countryText,
-                        { color: theme.secondaryText },
-                      ]}
-                    >
-                      📍 {item.country}
-                    </Text>
-                  )}
-                </View>
-              </View>
-
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={theme.secondaryText}
-              />
-            </TouchableOpacity>
-          )}
+          renderItem={renderAthleteItem}
           ListEmptyComponent={
             <View style={styles.centerContainer}>
               <Text style={{ color: theme.secondaryText, fontSize: 14 }}>

@@ -36,7 +36,7 @@ export async function safeFetch(
 
   if (
     Platform.OS === "web" &&
-    (!init || !init.method || init.method === "GET")
+    (!init?.method || init.method === "GET")
   ) {
     const primaryUrl = candidates[0];
     const proxies = [

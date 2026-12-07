@@ -2,8 +2,8 @@ import CloudinaryImage from "@/components/CloudinaryImage";
 import { StandingsSkeleton } from "@/components/ui/Skeleton";
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
-import { TeamStanding } from "@/types";
-import React, { useMemo } from "react";
+import type { TeamStanding } from "@/types";
+import React, { memo, useMemo } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 interface HomeStandingsPreviewProps {
@@ -12,7 +12,7 @@ interface HomeStandingsPreviewProps {
   onPressSeeAll: () => void;
 }
 
-export function HomeStandingsPreview({
+export const HomeStandingsPreview = memo(function HomeStandingsPreview({
   standings,
   loading,
   onPressSeeAll,
@@ -224,7 +224,7 @@ export function HomeStandingsPreview({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   section: {

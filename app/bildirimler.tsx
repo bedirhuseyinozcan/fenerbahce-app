@@ -16,13 +16,13 @@ import {
 } from "@/services/notificationPrefs";
 import {
   getNotificationPermissionStatus,
-  PermissionState,
+  type PermissionState,
   registerExpoPushTokenAsync,
   requestNotificationPermission,
   sendInstantLocalTestNotification,
   syncUpcomingMatchReminders,
 } from "@/services/notificationService";
-import { NotificationPreferences } from "@/types";
+import type { NotificationPreferences } from "@/types";
 import {
   triggerLightHaptic,
   triggerSelectionHaptic,
@@ -30,7 +30,7 @@ import {
 } from "@/utils/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack } from "expo-router";
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ScrollView,
   StyleSheet,

@@ -115,6 +115,32 @@ export default function TabOneScreen() {
     );
   }, [allFixtures]);
 
+  const handleOpenMatchDetail = useCallback(
+    (id: string) => {
+      router.push(`/mac/${id}` as any);
+    },
+    [router],
+  );
+
+  const handleOpenAllFixtures = useCallback(() => {
+    router.push("/fikstur");
+  }, [router]);
+
+  const handleNavigate = useCallback(
+    (route: string) => {
+      router.push(route as any);
+    },
+    [router],
+  );
+
+  const handleOpenStandings = useCallback(() => {
+    router.push("/puan-durumu");
+  }, [router]);
+
+  const handleOpenNews = useCallback(() => {
+    router.push("/haberler");
+  }, [router]);
+
   const loading = fixturesLoading && allFixtures.length === 0;
 
   return (
@@ -139,16 +165,16 @@ export default function TabOneScreen() {
         weather={weather}
         loading={loading}
         topInset={insets.top}
-        onOpenMatchDetail={(id) => router.push(`/mac/${id}` as any)}
-        onOpenAllFixtures={() => router.push("/fikstur")}
+        onOpenMatchDetail={handleOpenMatchDetail}
+        onOpenAllFixtures={handleOpenAllFixtures}
       />
 
       <LiveNowTicker
         liveMatches={liveMatches}
-        onPressMatch={(id) => router.push(`/mac/${id}` as any)}
+        onPressMatch={handleOpenMatchDetail}
       />
 
-      <QuickActionsGrid onNavigate={(route) => router.push(route as any)} />
+      <QuickActionsGrid onNavigate={handleNavigate} />
 
       <HistoryTodayCard />
 
@@ -157,7 +183,7 @@ export default function TabOneScreen() {
           <Text style={[styles.sectionTitle, { color: theme.text }]}>
             MAÇ TAKVİMİ
           </Text>
-          <TouchableOpacity onPress={() => router.push("/fikstur")}>
+          <TouchableOpacity onPress={handleOpenAllFixtures}>
             <Text style={[styles.sectionLink, { color: theme.accent }]}>
               + Tüm Maçlar
             </Text>
@@ -197,7 +223,7 @@ export default function TabOneScreen() {
                 stadium={item.stadium}
                 status={item.status}
                 liveClock={item.liveClock}
-                onPress={() => router.push(`/mac/${item.id}` as any)}
+                onPressMatch={handleOpenMatchDetail}
               />
             ))}
             {upcomingMatches.length === 0 && (
@@ -214,13 +240,13 @@ export default function TabOneScreen() {
       <HomeStandingsPreview
         standings={standingsData}
         loading={standingsLoading}
-        onPressSeeAll={() => router.push("/puan-durumu")}
+        onPressSeeAll={handleOpenStandings}
       />
 
       <HomeNewsSection
         news={news}
         loading={newsLoading}
-        onPressSeeAll={() => router.push("/haberler")}
+        onPressSeeAll={handleOpenNews}
       />
 
       <View style={{ height: 48 }} />

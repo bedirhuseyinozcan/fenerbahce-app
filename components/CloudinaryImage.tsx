@@ -1,7 +1,7 @@
 import { useAppTheme } from "@/context/ThemeContext";
 import { getCloudinaryUrl } from "@/utils/cloudinary";
-import { Image, ImageProps } from "expo-image";
-import React, { useEffect, useState } from "react";
+import { Image, type ImageProps } from "expo-image";
+import { memo, useCallback, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 interface CloudinaryImageProps extends Omit<ImageProps, "source"> {
@@ -11,24 +11,28 @@ interface CloudinaryImageProps extends Omit<ImageProps, "source"> {
   placeholderColor?: string;
 }
 
-export default function CloudinaryImage({
+const CloudinaryImage = memo(function CloudinaryImage({
   publicId,
   width,
   height,
   style,
   placeholderColor,
+  transition = 0,
   ...props
 }: CloudinaryImageProps) {
   const { theme, brand } = useAppTheme();
-  const [hasError, setHasError] = useState(false);
-
-  useEffect(() => {
-    setHasError(false);
-  }, [publicId]);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   const optimizedUrl = getCloudinaryUrl(publicId, width, height);
+  const hasError = failedUrl !== null && failedUrl === optimizedUrl;
   const bg = placeholderColor ?? theme.placeholder;
   const isFenerbahceCrest = publicId === "fener.png";
+
+  const handleError = useCallback(() => {
+    if (optimizedUrl) {
+      setFailedUrl(optimizedUrl);
+    }
+  }, [optimizedUrl]);
 
   if (!optimizedUrl || hasError) {
     if (isFenerbahceCrest) {
@@ -61,15 +65,18 @@ export default function CloudinaryImage({
   return (
     <Image
       source={{ uri: optimizedUrl }}
-      style={[style]}
-      transition={250}
+      recyclingKey={optimizedUrl}
+      style={style}
+      transition={transition}
       cachePolicy="memory-disk"
       contentFit="cover"
-      onError={() => setHasError(true)}
+      onError={handleError}
       {...props}
     />
   );
-}
+});
+
+export default CloudinaryImage;
 
 const styles = StyleSheet.create({
   fallbackBox: {

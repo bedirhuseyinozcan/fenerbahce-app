@@ -1,4 +1,4 @@
-import {
+import type {
   Athlete,
   AthleteBranch,
   Lineup,
@@ -266,7 +266,7 @@ export function parseTbfDailyMatchesJson(json: any): MatchData[] {
 
       if (
         status === "upcoming" &&
-        !isNaN(startMs) &&
+        !Number.isNaN(startMs) &&
         nowMs >= startMs &&
         nowMs <= startMs + 3 * 60 * 60 * 1000 &&
         (scoreA !== null || scoreB !== null)
@@ -497,7 +497,7 @@ export function parseTbfRosterJson(
     const country = countryRaw
       ? countryRaw
           .toLocaleLowerCase("tr-TR")
-          .replace(/(^|\s)([a-zçğıöşü])/g, (m, sp, ch) => `${sp}${ch.toLocaleUpperCase("tr-TR")}`)
+          .replace(/(^|\s)([a-zçğıöşü])/g, (_m, sp, ch) => `${sp}${ch.toLocaleUpperCase("tr-TR")}`)
       : undefined;
 
     list.push({

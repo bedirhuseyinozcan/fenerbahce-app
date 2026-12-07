@@ -1,7 +1,7 @@
 import { useAppTheme } from "@/context/ThemeContext";
-import { Song } from "@/data/marslarData";
+import type { Song } from "@/data/marslarData";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import React from "react";
+import { memo } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 interface AnthemTrackRowProps {
@@ -10,12 +10,12 @@ interface AnthemTrackRowProps {
   isCurrent: boolean;
   isPlaying: boolean;
   isFavorite: boolean;
-  onSelect: () => void;
-  onToggleFavorite: () => void;
-  onOpenLyrics: () => void;
+  onSelect: (song: Song) => void;
+  onToggleFavorite: (songId: string) => void;
+  onOpenLyrics: (song: Song) => void;
 }
 
-export function AnthemTrackRow({
+export const AnthemTrackRow = memo(function AnthemTrackRow({
   song,
   index,
   isCurrent,
@@ -37,7 +37,7 @@ export function AnthemTrackRow({
           borderWidth: isCurrent ? 1.5 : 1,
         },
       ]}
-      onPress={onSelect}
+      onPress={() => onSelect(song)}
       activeOpacity={0.75}
     >
       <View
@@ -81,7 +81,7 @@ export function AnthemTrackRow({
       <View style={styles.rightActions}>
         <TouchableOpacity
           style={styles.iconBtn}
-          onPress={onToggleFavorite}
+          onPress={() => onToggleFavorite(song.id)}
           hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
         >
           <Ionicons
@@ -92,7 +92,7 @@ export function AnthemTrackRow({
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.iconBtn}
-          onPress={onOpenLyrics}
+          onPress={() => onOpenLyrics(song)}
           hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
         >
           <Ionicons
@@ -107,7 +107,7 @@ export function AnthemTrackRow({
       </View>
     </TouchableOpacity>
   );
-}
+});
 
 const styles = StyleSheet.create({
   trackCard: {

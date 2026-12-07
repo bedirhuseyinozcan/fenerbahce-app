@@ -1,4 +1,4 @@
-import { MatchEvent, MatchMomentum, MatchStat } from "@/types";
+import type { MatchEvent, MatchMomentum, MatchStat } from "@/types";
 
 function parseStatNumber(val: string | number): number {
   const cleaned = String(val).replace(/[^0-9.]/g, "");

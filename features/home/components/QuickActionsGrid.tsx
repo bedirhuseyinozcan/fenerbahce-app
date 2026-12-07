@@ -2,7 +2,8 @@ import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
 import { triggerSelectionHaptic } from "@/utils/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import React from "react";
+import type React from "react";
+import { memo, useMemo } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 interface QuickActionItem {
@@ -14,47 +15,50 @@ interface QuickActionItem {
   route: string;
 }
 
-export function QuickActionsGrid({
+export const QuickActionsGrid = memo(function QuickActionsGrid({
   onNavigate,
 }: {
   onNavigate: (route: string) => void;
 }) {
   const { theme } = useAppTheme();
 
-  const actions: QuickActionItem[] = [
-    {
-      id: "kadrolar",
-      label: "Kadrolar",
-      icon: "people",
-      iconColor: theme.accent,
-      bgColor: theme.accentSoft,
-      route: "/sporcular",
-    },
-    {
-      id: "puan-durumu",
-      label: "Puan Cetveli",
-      icon: "trophy",
-      iconColor: "#F59E0B",
-      bgColor: "rgba(245, 158, 11, 0.16)",
-      route: "/puan-durumu",
-    },
-    {
-      id: "haberler",
-      label: "Haberler",
-      icon: "newspaper",
-      iconColor: "#3B82F6",
-      bgColor: "rgba(59, 130, 246, 0.16)",
-      route: "/haberler",
-    },
-    {
-      id: "derbi",
-      label: "Derbi & H2H",
-      icon: "flame",
-      iconColor: "#EF4444",
-      bgColor: "rgba(239, 68, 68, 0.16)",
-      route: "/derbi-merkezi",
-    },
-  ];
+  const actions = useMemo<QuickActionItem[]>(
+    () => [
+      {
+        id: "kadrolar",
+        label: "Kadrolar",
+        icon: "people",
+        iconColor: theme.accent,
+        bgColor: theme.accentSoft,
+        route: "/sporcular",
+      },
+      {
+        id: "puan-durumu",
+        label: "Puan Cetveli",
+        icon: "trophy",
+        iconColor: "#F59E0B",
+        bgColor: "rgba(245, 158, 11, 0.16)",
+        route: "/puan-durumu",
+      },
+      {
+        id: "haberler",
+        label: "Haberler",
+        icon: "newspaper",
+        iconColor: "#3B82F6",
+        bgColor: "rgba(59, 130, 246, 0.16)",
+        route: "/haberler",
+      },
+      {
+        id: "derbi",
+        label: "Derbi & H2H",
+        icon: "flame",
+        iconColor: "#EF4444",
+        bgColor: "rgba(239, 68, 68, 0.16)",
+        route: "/derbi-merkezi",
+      },
+    ],
+    [theme.accent, theme.accentSoft],
+  );
 
   return (
     <View style={styles.quickActionsContainer}>
@@ -89,7 +93,7 @@ export function QuickActionsGrid({
       ))}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   quickActionsContainer: {
@@ -107,11 +111,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     borderRadius: Radius.md,
     borderWidth: 1,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
   },
   quickActionIconBox: {
     width: 38,

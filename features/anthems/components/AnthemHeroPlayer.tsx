@@ -1,15 +1,18 @@
 import { Radius } from "@/constants/theme";
-import { useAnthemPlayer } from "@/context/AnthemPlayerContext";
+import {
+  useAnthemControls,
+  useAnthemProgress,
+} from "@/context/AnthemPlayerContext";
 import { useAppTheme } from "@/context/ThemeContext";
-import { Song } from "@/data/marslarData";
+import type { Song } from "@/data/marslarData";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useState } from "react";
+import { memo, useCallback, useState } from "react";
 import {
   ActivityIndicator,
-  GestureResponderEvent,
+  type GestureResponderEvent,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -17,13 +20,141 @@ import {
 } from "react-native";
 
 function formatTime(seconds: number = 0): string {
-  if (isNaN(seconds) || seconds < 0) return "0:00";
+  if (Number.isNaN(seconds) || seconds < 0) return "0:00";
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
 }
 
-export function AnthemHeroPlayer({
+const HeroProgressSection = memo(function HeroProgressSection({
+  accentColor,
+  onSeekTo,
+}: {
+  accentColor: string;
+  onSeekTo: (seconds: number) => void;
+}) {
+  const { currentTime, duration, progressPercent, isBuffering } =
+    useAnthemProgress();
+  const [progressBarWidth, setProgressBarWidth] = useState<number>(0);
+
+  const handleProgressBarPress = useCallback(
+    (e: GestureResponderEvent) => {
+      if (progressBarWidth > 0 && Number.isFinite(duration) && duration > 0) {
+        const nativeEv = e.nativeEvent as any;
+        let touchX = nativeEv.locationX;
+
+        if (
+          !Number.isFinite(touchX) &&
+          typeof nativeEv.offsetX === "number" &&
+          Number.isFinite(nativeEv.offsetX)
+        ) {
+          touchX = nativeEv.offsetX;
+        }
+
+        if (
+          !Number.isFinite(touchX) &&
+          typeof nativeEv.pageX === "number" &&
+          (e.currentTarget as any)?.getBoundingClientRect
+        ) {
+          const rect = (e.currentTarget as any).getBoundingClientRect();
+          touchX = nativeEv.pageX - rect.left;
+        }
+
+        if (!Number.isFinite(touchX)) return;
+
+        const ratio = Math.max(0, Math.min(1, touchX / progressBarWidth));
+        onSeekTo(ratio * duration);
+      }
+    },
+    [duration, onSeekTo, progressBarWidth],
+  );
+
+  return (
+    <View
+      style={styles.progressContainer}
+      onLayout={(e) => {
+        const w = e.nativeEvent.layout.width;
+        if (w > 0) setProgressBarWidth(w);
+      }}
+    >
+      <TouchableOpacity
+        activeOpacity={0.9}
+        style={styles.progressBarTouchable}
+        onPress={handleProgressBarPress}
+        hitSlop={{ top: 12, bottom: 12, left: 10, right: 10 }}
+      >
+        <View style={styles.progressBarBackground}>
+          <View
+            style={[
+              styles.progressBarFill,
+              {
+                width: `${progressPercent}%`,
+                backgroundColor: accentColor,
+              },
+            ]}
+          />
+          <View
+            style={[styles.progressThumb, { left: `${progressPercent}%` }]}
+          />
+        </View>
+      </TouchableOpacity>
+
+      <View style={styles.timeRow}>
+        <Text style={[styles.timeText, styles.tabularNumbers]}>
+          {formatTime(currentTime)}
+        </Text>
+        {isBuffering ? (
+          <View style={styles.bufferingContainer}>
+            <ActivityIndicator size="small" color={accentColor} />
+            <Text style={[styles.bufferingText, { color: accentColor }]}>
+              Yükleniyor...
+            </Text>
+          </View>
+        ) : null}
+        <Text style={[styles.timeText, styles.tabularNumbers]}>
+          {formatTime(duration)}
+        </Text>
+      </View>
+    </View>
+  );
+});
+
+const HeroPlayButton = memo(function HeroPlayButton({
+  isPlaying,
+  onPress,
+  bgColor,
+  iconColor,
+}: {
+  isPlaying: boolean;
+  onPress: () => void;
+  bgColor: string;
+  iconColor: string;
+}) {
+  const { isBuffering } = useAnthemProgress();
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      style={[
+        styles.playButton,
+        { backgroundColor: bgColor, shadowColor: bgColor },
+      ]}
+      activeOpacity={0.8}
+    >
+      {isBuffering ? (
+        <ActivityIndicator size="small" color={iconColor} />
+      ) : (
+        <Ionicons
+          name={isPlaying ? "pause" : "play"}
+          size={28}
+          color={iconColor}
+          style={{ marginLeft: isPlaying ? 0 : 2 }}
+        />
+      )}
+    </TouchableOpacity>
+  );
+});
+
+export const AnthemHeroPlayer = memo(function AnthemHeroPlayer({
   onOpenLyrics,
 }: {
   onOpenLyrics: (song: Song) => void;
@@ -31,10 +162,6 @@ export function AnthemHeroPlayer({
   const {
     currentTrack,
     isPlaying,
-    isBuffering,
-    currentTime,
-    duration,
-    progressPercent,
     shuffle,
     repeatMode,
     isFavorite,
@@ -46,40 +173,10 @@ export function AnthemHeroPlayer({
     toggleShuffle,
     toggleRepeat,
     toggleFavorite,
-  } = useAnthemPlayer();
+  } = useAnthemControls();
   const { brand } = useAppTheme();
-  const [progressBarWidth, setProgressBarWidth] = useState<number>(0);
 
   const fav = isFavorite(currentTrack.id);
-
-  const handleProgressBarPress = (e: GestureResponderEvent) => {
-    if (progressBarWidth > 0 && Number.isFinite(duration) && duration > 0) {
-      const nativeEv = e.nativeEvent as any;
-      let touchX = nativeEv.locationX;
-
-      if (
-        !Number.isFinite(touchX) &&
-        typeof nativeEv.offsetX === "number" &&
-        Number.isFinite(nativeEv.offsetX)
-      ) {
-        touchX = nativeEv.offsetX;
-      }
-
-      if (
-        !Number.isFinite(touchX) &&
-        typeof nativeEv.pageX === "number" &&
-        (e.currentTarget as any)?.getBoundingClientRect
-      ) {
-        const rect = (e.currentTarget as any).getBoundingClientRect();
-        touchX = nativeEv.pageX - rect.left;
-      }
-
-      if (!Number.isFinite(touchX)) return;
-
-      const ratio = Math.max(0, Math.min(1, touchX / progressBarWidth));
-      seekTo(ratio * duration);
-    }
-  };
 
   return (
     <LinearGradient
@@ -93,6 +190,7 @@ export function AnthemHeroPlayer({
           source={{ uri: currentTrack.coverImage }}
           style={[styles.albumArt, { borderColor: brand.yellow }]}
           contentFit="cover"
+          cachePolicy="memory-disk"
         />
 
         <View style={styles.heroTrackInfo}>
@@ -139,52 +237,7 @@ export function AnthemHeroPlayer({
         </View>
       </View>
 
-      <View
-        style={styles.progressContainer}
-        onLayout={(e) => {
-          const w = e.nativeEvent.layout.width;
-          if (w > 0) setProgressBarWidth(w);
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.9}
-          style={styles.progressBarTouchable}
-          onPress={handleProgressBarPress}
-          hitSlop={{ top: 12, bottom: 12, left: 10, right: 10 }}
-        >
-          <View style={styles.progressBarBackground}>
-            <View
-              style={[
-                styles.progressBarFill,
-                {
-                  width: `${progressPercent}%`,
-                  backgroundColor: brand.yellow,
-                },
-              ]}
-            />
-            <View
-              style={[styles.progressThumb, { left: `${progressPercent}%` }]}
-            />
-          </View>
-        </TouchableOpacity>
-
-        <View style={styles.timeRow}>
-          <Text style={[styles.timeText, styles.tabularNumbers]}>
-            {formatTime(currentTime)}
-          </Text>
-          {isBuffering ? (
-            <View style={styles.bufferingContainer}>
-              <ActivityIndicator size="small" color={brand.yellow} />
-              <Text style={[styles.bufferingText, { color: brand.yellow }]}>
-                Yükleniyor...
-              </Text>
-            </View>
-          ) : null}
-          <Text style={[styles.timeText, styles.tabularNumbers]}>
-            {formatTime(duration)}
-          </Text>
-        </View>
-      </View>
+      <HeroProgressSection accentColor={brand.yellow} onSeekTo={seekTo} />
 
       <View style={styles.controlsRow}>
         <TouchableOpacity
@@ -215,25 +268,12 @@ export function AnthemHeroPlayer({
           <MaterialIcons name="replay-10" size={26} color="#FFF" />
         </TouchableOpacity>
 
-        <TouchableOpacity
+        <HeroPlayButton
+          isPlaying={isPlaying}
           onPress={togglePlay}
-          style={[
-            styles.playButton,
-            { backgroundColor: brand.yellow, shadowColor: brand.yellow },
-          ]}
-          activeOpacity={0.8}
-        >
-          {isBuffering ? (
-            <ActivityIndicator size="small" color={brand.navy} />
-          ) : (
-            <Ionicons
-              name={isPlaying ? "pause" : "play"}
-              size={28}
-              color={brand.navy}
-              style={{ marginLeft: isPlaying ? 0 : 2 }}
-            />
-          )}
-        </TouchableOpacity>
+          bgColor={brand.yellow}
+          iconColor={brand.navy}
+        />
 
         <TouchableOpacity
           onPress={() => seekBy(10)}
@@ -274,7 +314,7 @@ export function AnthemHeroPlayer({
       </View>
     </LinearGradient>
   );
-}
+});
 
 const styles = StyleSheet.create({
   tabularNumbers: {
@@ -284,11 +324,7 @@ const styles = StyleSheet.create({
     margin: 16,
     borderRadius: Radius.xl,
     padding: 18,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 8,
+    elevation: 4,
   },
   heroRow: {
     flexDirection: "row",
@@ -366,11 +402,7 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     backgroundColor: "#FFFFFF",
     marginLeft: -7,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 3,
-    elevation: 3,
+    elevation: 2,
   },
   timeRow: {
     flexDirection: "row",
@@ -403,10 +435,7 @@ const styles = StyleSheet.create({
     borderRadius: 27,
     alignItems: "center",
     justifyContent: "center",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.45,
-    shadowRadius: 8,
-    elevation: 5,
+    elevation: 4,
   },
   secondaryButton: {
     padding: 6,

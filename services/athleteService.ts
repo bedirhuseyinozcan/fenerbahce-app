@@ -11,7 +11,7 @@ import {
   getEuroLeagueSeasonCode,
   resolveTbfLeagueAndTeam,
 } from "@/services/fixtureService";
-import { Athlete, AthleteBranch } from "@/types";
+import type { Athlete, AthleteBranch } from "@/types";
 import { safeFetch, safeFetchJson } from "@/utils/safeFetch";
 import { getJson, setJson } from "@/utils/storage";
 export const fallbackAthletes: Athlete[] = [
@@ -651,7 +651,7 @@ export const fetchAthletes = async (
       const res = await safeFetch(
         "https://site.api.espn.com/apis/site/v2/sports/soccer/tur.1/teams/436/roster",
       );
-      if (res && res.ok) {
+      if (res?.ok) {
         const data = await res.json();
         footballList = parseEspnFootballRoster(data);
         if (footballList.length > 0) {
@@ -680,7 +680,7 @@ export const fetchAthletes = async (
         ),
       ]);
 
-      if (peopleRes && peopleRes.ok) {
+      if (peopleRes?.ok) {
         const peopleJson = await peopleRes.json();
         basketList = parseEuroLeagueClubPeople(peopleJson);
         if (basketList.length > 0 && statsRes && statsRes.ok) {
@@ -698,8 +698,8 @@ export const fetchAthletes = async (
     if (basketList.length === 0) {
       try {
         const resolved = await resolveTbfLeagueAndTeam("bsl");
-        if (resolved && resolved.teamProcessId) {
-          const tbfJson = await safeFetchJson<any>(
+        if (resolved?.teamProcessId) {
+          const tbfJson = await safeFetchJson<unknown>(
             `${TBF_API_BASE}/Team/get-team-active-player-list-by-season-and-league?teamProcessId=${resolved.teamProcessId}&seasonId=${resolved.meta.seasonId}&leagueId=${resolved.meta.activityId}`,
           );
           basketList = parseTbfRosterJson(tbfJson, "Basketbol", "BSL");
@@ -715,7 +715,7 @@ export const fetchAthletes = async (
         const res = await safeFetch(
           "https://tr.wikipedia.org/api/rest_v1/page/html/Fenerbah%C3%A7e_(basketbol_tak%C4%B1m%C4%B1)",
         );
-        if (res && res.ok) {
+        if (res?.ok) {
           const html = await res.text();
           const rowsB = html.match(/<tr[^>]*>[\s\S]*?<\/tr>/g) || [];
 
@@ -730,8 +730,7 @@ export const fetchAthletes = async (
 
               if (
                 /^\d+$/.test(numRaw) &&
-                nameMatch &&
-                nameMatch[1] &&
+                nameMatch?.[1] &&
                 !nameMatch[1].includes("Takım")
               ) {
                 const playerName = nameMatch[1].replace(/,\s*/, " ").trim();
@@ -772,8 +771,8 @@ export const fetchAthletes = async (
     let womenBasketList: Athlete[] = [];
     try {
       const resolved = await resolveTbfLeagueAndTeam("kbsl");
-      if (resolved && resolved.teamProcessId) {
-        const tbfJson = await safeFetchJson<any>(
+      if (resolved?.teamProcessId) {
+        const tbfJson = await safeFetchJson<unknown>(
           `${TBF_API_BASE}/Team/get-team-active-player-list-by-season-and-league?teamProcessId=${resolved.teamProcessId}&seasonId=${resolved.meta.seasonId}&leagueId=${resolved.meta.activityId}`,
         );
         womenBasketList = parseTbfRosterJson(tbfJson, "Kadın Basketbol", "KBSL");
@@ -797,7 +796,7 @@ export const fetchAthletes = async (
       const res = await safeFetch(
         "https://tr.wikipedia.org/api/rest_v1/page/html/Fenerbah%C3%A7e_(kad%C4%B1n_voleybol_tak%C4%B1m%C4%B1)",
       );
-      if (res && res.ok) {
+      if (res?.ok) {
         const html = await res.text();
         const rowsV = html.match(/<tr[^>]*>[\s\S]*?<\/tr>/g) || [];
 

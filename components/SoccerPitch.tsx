@@ -1,5 +1,5 @@
 import { useAppTheme } from "@/context/ThemeContext";
-import { Lineup, Player } from "@/types";
+import type { Lineup, Player } from "@/types";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useState } from "react";
 import {

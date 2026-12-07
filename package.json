@@ -8,6 +8,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
+    "lint": "biome lint .",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -39,6 +40,7 @@
     "react-native-worklets": "0.10.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
     "@types/react": "~19.2.4",
     "typescript": "~6.0.3",
     "vitest": "^5.1.1"

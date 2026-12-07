@@ -1,4 +1,4 @@
-import { MatchData, MatchStat, MatchStatus } from "@/types";
+import type { MatchData, MatchStat, MatchStatus } from "@/types";
 import { formatIstanbulDate, formatIstanbulTime } from "@/utils/dateTime";
 
 export interface TvfLeagueSpec {
@@ -89,7 +89,7 @@ export function parseTvfDateTimeToUtcIso(
 
   const utcMs = Date.UTC(year, month - 1, day, hour, minute, 0) - ISTANBUL_OFFSET_MS;
   const d = new Date(utcMs);
-  return isNaN(d.getTime()) ? undefined : d.toISOString();
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
 }
 
 export function formatTvfNameTr(raw: string): string {
@@ -145,11 +145,11 @@ export function parseTvfLeagueFixtureHtml(
 ): TvfParsedVolleyballEntry[] {
   if (!html) return [];
 
-  let fixtureRows: any[] = [];
+  let fixtureRows: Record<string, unknown>[] = [];
   const snapshotRegex = /wire:snapshot="([^"]+)"/g;
-  let matchExec: RegExpExecArray | null;
+  let matchExec = snapshotRegex.exec(html);
 
-  while ((matchExec = snapshotRegex.exec(html)) !== null) {
+  while (matchExec !== null) {
     try {
       const decoded = decodeHtmlAttrEntities(matchExec[1]);
       const snap = JSON.parse(decoded);
@@ -161,6 +161,7 @@ export function parseTvfLeagueFixtureHtml(
         }
       }
     } catch {}
+    matchExec = snapshotRegex.exec(html);
   }
 
   if (fixtureRows.length === 0) return [];
@@ -182,10 +183,13 @@ export function parseTvfLeagueFixtureHtml(
     const awaySetStr = String(item.SETB ?? "").trim();
     const hasScores = /^\d+$/.test(homeSetStr) && /^\d+$/.test(awaySetStr);
 
-    const rawDate = parseTvfDateTimeToUtcIso(item.TARIH, item.SAAT);
+    const rawDate = parseTvfDateTimeToUtcIso(
+      typeof item.TARIH === "string" ? item.TARIH : undefined,
+      typeof item.SAAT === "string" ? item.SAAT : undefined,
+    );
     const startMs = rawDate ? Date.parse(rawDate) : NaN;
 
-    if (!hasScores && !isNaN(startMs) && startMs < nowMs - FOUR_HOURS_MS) {
+    if (!hasScores && !Number.isNaN(startMs) && startMs < nowMs - FOUR_HOURS_MS) {
       continue;
     }
 
@@ -210,7 +214,7 @@ export function parseTvfLeagueFixtureHtml(
       (hasScores &&
         Number(homeSetStr) < 3 &&
         Number(awaySetStr) < 3 &&
-        !isNaN(startMs) &&
+        !Number.isNaN(startMs) &&
         nowMs >= startMs &&
         nowMs <= startMs + THREE_HOURS_MS);
 

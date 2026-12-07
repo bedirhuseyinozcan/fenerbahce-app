@@ -1,4 +1,12 @@
+import { scheduleIdleWork } from "@/utils/performance";
+
 const memoryStore = new Map<string, string>();
+const deferredWriteCancels = new Map<string, () => void>();
+
+export interface PersistedEnvelope<T> {
+  data: T;
+  updatedAt: number;
+}
 
 function getNativeWebLocalStorage(): Storage | null {
   try {
@@ -15,6 +23,9 @@ function getNativeWebLocalStorage(): Storage | null {
 }
 
 export function getString(key: string): string | null {
+  if (memoryStore.has(key)) {
+    return memoryStore.get(key) ?? null;
+  }
   const ls = getNativeWebLocalStorage();
   if (ls) {
     try {
@@ -25,7 +36,7 @@ export function getString(key: string): string | null {
       }
     } catch {}
   }
-  return memoryStore.get(key) ?? null;
+  return null;
 }
 
 export function setString(key: string, value: string): void {
@@ -39,6 +50,11 @@ export function setString(key: string, value: string): void {
 }
 
 export function removeKey(key: string): void {
+  const pendingCancel = deferredWriteCancels.get(key);
+  if (pendingCancel) {
+    pendingCancel();
+    deferredWriteCancels.delete(key);
+  }
   memoryStore.delete(key);
   const ls = getNativeWebLocalStorage();
   if (ls) {
@@ -64,6 +80,47 @@ export function setJson<T>(key: string, value: T): void {
   } catch {}
 }
 
+export function setJsonDeferred<T>(key: string, value: T): void {
+  const prevCancel = deferredWriteCancels.get(key);
+  if (prevCancel) {
+    prevCancel();
+  }
+  const cancel = scheduleIdleWork(() => {
+    deferredWriteCancels.delete(key);
+    setJson(key, value);
+  }, 48);
+  deferredWriteCancels.set(key, cancel);
+}
+
+export function getPersistedEnvelope<T>(
+  key: string,
+): PersistedEnvelope<T> | null {
+  const parsed = getJson<unknown>(key);
+  if (!parsed) return null;
+  if (
+    typeof parsed === "object" &&
+    parsed !== null &&
+    "data" in parsed &&
+    "updatedAt" in parsed &&
+    typeof (parsed as PersistedEnvelope<T>).updatedAt === "number"
+  ) {
+    return parsed as PersistedEnvelope<T>;
+  }
+  return { data: parsed as T, updatedAt: 0 };
+}
+
+export function setPersistedEnvelopeDeferred<T>(
+  key: string,
+  data: T,
+  updatedAt: number = Date.now(),
+): void {
+  setJsonDeferred<PersistedEnvelope<T>>(key, { data, updatedAt });
+}
+
 export function clearMemoryStorage(): void {
+  for (const cancel of deferredWriteCancels.values()) {
+    cancel();
+  }
+  deferredWriteCancels.clear();
   memoryStore.clear();
 }

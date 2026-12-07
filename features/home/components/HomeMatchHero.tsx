@@ -6,12 +6,13 @@ import {
   isSameIstanbulCalendarDay,
   resolveMatchStatus,
 } from "@/services/fixtureService";
-import { MatchWeatherInfo } from "@/services/weatherService";
-import { MatchData, MatchStatus } from "@/types";
+import type { MatchWeatherInfo } from "@/services/weatherService";
+import type { MatchData, MatchStatus } from "@/types";
 import { triggerSelectionHaptic } from "@/utils/haptics";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { memo, useEffect, useMemo, useState } from "react";
+import { useIsFocused } from "expo-router";
+import { memo, useEffect, useMemo, useState } from "react";
 import {
   StyleSheet,
   Text,
@@ -35,7 +36,7 @@ function calculateTimeLeft(rawDate?: string): CountdownTime {
   }
   const targetTime = new Date(rawDate).getTime();
   const diff = targetTime - Date.now();
-  if (isNaN(diff) || diff <= 0) {
+  if (Number.isNaN(diff) || diff <= 0) {
     return { days: 0, hours: 0, minutes: 0, seconds: 0, isPast: true };
   }
 
@@ -61,19 +62,22 @@ const HeroMatchStatusBanner = memo(function HeroMatchStatusBanner({
   homeScore?: string | null;
   awayScore?: string | null;
 }) {
+  const isFocused = useIsFocused();
   const [countdown, setCountdown] = useState<CountdownTime>(() =>
     calculateTimeLeft(rawDate),
   );
 
   useEffect(() => {
     setCountdown(calculateTimeLeft(rawDate));
-    if (!rawDate || status === "live" || status === "finished") return;
+    if (!isFocused || !rawDate || status === "live" || status === "finished") {
+      return;
+    }
 
     const interval = setInterval(() => {
       setCountdown(calculateTimeLeft(rawDate));
     }, 1000);
     return () => clearInterval(interval);
-  }, [rawDate, status]);
+  }, [isFocused, rawDate, status]);
 
   const isSameDay = useMemo(
     () => isSameIstanbulCalendarDay(rawDate),
@@ -225,7 +229,7 @@ export const HomeMatchHero = memo(function HomeMatchHero({
         style={styles.heroImage}
         contentFit="cover"
         cachePolicy="memory-disk"
-        transition={250}
+        transition={120}
       />
       <LinearGradient
         colors={["rgba(4, 21, 46, 0.72)", "rgba(7, 33, 70, 0.96)"]}

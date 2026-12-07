@@ -1,13 +1,14 @@
-import { useAnthemPlayer } from "@/context/AnthemPlayerContext";
+import { useAnthemControls } from "@/context/AnthemPlayerContext";
 import { useAppTheme } from "@/context/ThemeContext";
-import { marslarList, Song } from "@/data/marslarData";
+import { marslarList, type Song } from "@/data/marslarData";
 import { AnthemHeroPlayer } from "@/features/anthems/components/AnthemHeroPlayer";
 import { AnthemTrackRow } from "@/features/anthems/components/AnthemTrackRow";
 import { LyricsModal } from "@/features/anthems/components/LyricsModal";
 import { triggerSelectionHaptic } from "@/utils/haptics";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   FlatList,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -26,7 +27,7 @@ export default function MarslarScreen() {
     isFavorite,
     playTrack,
     toggleFavorite,
-  } = useAnthemPlayer();
+  } = useAnthemControls();
 
   const [selectedCategory, setSelectedCategory] = useState<string>("Tümü");
   const [lyricsModalVisible, setLyricsModalVisible] = useState<boolean>(false);
@@ -51,10 +52,44 @@ export default function MarslarScreen() {
     return marslarList.filter((s) => s.category === effectiveCategory);
   }, [effectiveCategory, favoriteIds]);
 
-  const openLyrics = (song: Song) => {
+  const openLyrics = useCallback((song: Song) => {
     setActiveLyricsSong(song);
     setLyricsModalVisible(true);
-  };
+  }, []);
+
+  const handleSelectSong = useCallback(
+    (song: Song) => {
+      playTrack(song, filteredSongs);
+    },
+    [playTrack, filteredSongs],
+  );
+
+  const renderTrackItem = useCallback(
+    ({ item, index }: { item: Song; index: number }) => (
+      <AnthemTrackRow
+        song={item}
+        index={index}
+        isCurrent={currentTrack.id === item.id}
+        isPlaying={isPlaying}
+        isFavorite={isFavorite(item.id)}
+        onSelect={handleSelectSong}
+        onToggleFavorite={toggleFavorite}
+        onOpenLyrics={openLyrics}
+      />
+    ),
+    [
+      currentTrack.id,
+      isPlaying,
+      isFavorite,
+      handleSelectSong,
+      toggleFavorite,
+      openLyrics,
+    ],
+  );
+
+  const closeLyrics = useCallback(() => {
+    setLyricsModalVisible(false);
+  }, []);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -108,24 +143,17 @@ export default function MarslarScreen() {
           { paddingBottom: insets.bottom + 24 },
         ]}
         showsVerticalScrollIndicator={false}
-        renderItem={({ item, index }) => (
-          <AnthemTrackRow
-            song={item}
-            index={index}
-            isCurrent={currentTrack.id === item.id}
-            isPlaying={isPlaying}
-            isFavorite={isFavorite(item.id)}
-            onSelect={() => playTrack(item, filteredSongs)}
-            onToggleFavorite={() => toggleFavorite(item.id)}
-            onOpenLyrics={() => openLyrics(item)}
-          />
-        )}
+        initialNumToRender={10}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === "android"}
+        renderItem={renderTrackItem}
       />
 
       <LyricsModal
         song={activeLyricsSong}
         visible={lyricsModalVisible}
-        onClose={() => setLyricsModalVisible(false)}
+        onClose={closeLyrics}
       />
     </View>
   );

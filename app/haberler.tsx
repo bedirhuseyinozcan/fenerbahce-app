@@ -1,13 +1,14 @@
+import { RetryEmptyState } from "@/components/ui/RetryEmptyState";
 import { NewsCardSkeleton } from "@/components/ui/Skeleton";
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
 import { useNewsQuery } from "@/hooks/useSportsQueries";
-import { NewsData } from "@/types";
+import type { NewsData } from "@/types";
 import { openInAppUrl } from "@/utils/browser";
 import { triggerSelectionHaptic } from "@/utils/haptics";
 import { Image } from "expo-image";
 import { Stack } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import {
   FlatList,
   Platform,
@@ -26,6 +27,64 @@ const NEWS_CATEGORIES = [
   "VOLEYBOL",
   "KULÜP",
 ];
+
+const NewsListCard = memo(function NewsListCard({ item }: { item: NewsData }) {
+  const { theme } = useAppTheme();
+
+  return (
+    <TouchableOpacity
+      style={[
+        styles.newsCard,
+        {
+          backgroundColor: theme.cardBackground,
+          borderColor: theme.border,
+        },
+      ]}
+      onPress={() => openInAppUrl(item.link)}
+      activeOpacity={0.78}
+    >
+      {item.image ? (
+        <Image
+          source={{ uri: item.image }}
+          recyclingKey={item.image}
+          style={styles.newsImage}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={0}
+        />
+      ) : (
+        <View
+          style={[styles.newsImage, { backgroundColor: theme.placeholder }]}
+        />
+      )}
+      <View style={styles.newsContent}>
+        <View style={styles.newsMetaTop}>
+          <Text style={[styles.newsTag, { color: theme.accent }]}>
+            {item.category}
+          </Text>
+          {item.source ? (
+            <View
+              style={[styles.sourceChip, { backgroundColor: theme.badgeBg }]}
+            >
+              <Text style={[styles.sourceChipText, { color: theme.badgeText }]}>
+                {item.source}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <Text
+          style={[styles.newsTitle, { color: theme.text }]}
+          numberOfLines={2}
+        >
+          {item.title}
+        </Text>
+        <Text style={[styles.newsDate, { color: theme.secondaryText }]}>
+          {item.date}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  );
+});
 
 export default function HaberlerScreen() {
   const { theme, brand } = useAppTheme();
@@ -65,61 +124,8 @@ export default function HaberlerScreen() {
   }, [news, selectedCategory, selectedSource]);
 
   const renderNewsItem = useCallback(
-    ({ item }: { item: NewsData }) => (
-      <TouchableOpacity
-        style={[
-          styles.newsCard,
-          {
-            backgroundColor: theme.cardBackground,
-            borderColor: theme.border,
-          },
-        ]}
-        onPress={() => openInAppUrl(item.link)}
-        activeOpacity={0.78}
-      >
-        {item.image ? (
-          <Image
-            source={{ uri: item.image }}
-            style={styles.newsImage}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-            transition={200}
-          />
-        ) : (
-          <View
-            style={[styles.newsImage, { backgroundColor: theme.placeholder }]}
-          />
-        )}
-        <View style={styles.newsContent}>
-          <View style={styles.newsMetaTop}>
-            <Text style={[styles.newsTag, { color: theme.accent }]}>
-              {item.category}
-            </Text>
-            {item.source ? (
-              <View
-                style={[styles.sourceChip, { backgroundColor: theme.badgeBg }]}
-              >
-                <Text
-                  style={[styles.sourceChipText, { color: theme.badgeText }]}
-                >
-                  {item.source}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-          <Text
-            style={[styles.newsTitle, { color: theme.text }]}
-            numberOfLines={2}
-          >
-            {item.title}
-          </Text>
-          <Text style={[styles.newsDate, { color: theme.secondaryText }]}>
-            {item.date}
-          </Text>
-        </View>
-      </TouchableOpacity>
-    ),
-    [theme],
+    ({ item }: { item: NewsData }) => <NewsListCard item={item} />,
+    [],
   );
 
   return (
@@ -227,6 +233,7 @@ export default function HaberlerScreen() {
           showsVerticalScrollIndicator={false}
           initialNumToRender={10}
           maxToRenderPerBatch={8}
+          updateCellsBatchingPeriod={50}
           windowSize={7}
           removeClippedSubviews={Platform.OS === "android"}
           refreshControl={
@@ -239,11 +246,11 @@ export default function HaberlerScreen() {
           }
           renderItem={renderNewsItem}
           ListEmptyComponent={
-            <View style={styles.centerContainer}>
-              <Text style={{ color: theme.secondaryText, fontSize: 14 }}>
-                Bu filtrede haber bulunamadı.
-              </Text>
-            </View>
+            <RetryEmptyState
+              icon="newspaper-outline"
+              message="Bu filtrede haber bulunamadı."
+              onRetry={onRefresh}
+            />
           }
         />
       )}

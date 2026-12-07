@@ -1,9 +1,9 @@
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
-import { CommentaryItem, MatchEvent } from "@/types";
+import type { CommentaryItem, MatchEvent } from "@/types";
 import { triggerSelectionHaptic } from "@/utils/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import React, { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 interface MatchTimelineProps {
@@ -13,7 +13,7 @@ interface MatchTimelineProps {
   isFinished: boolean;
 }
 
-export function MatchTimeline({
+export const MatchTimeline = memo(function MatchTimeline({
   events,
   commentary = [],
   isLive,
@@ -335,7 +335,7 @@ export function MatchTimeline({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   tabularNumbers: {

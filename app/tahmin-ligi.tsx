@@ -20,7 +20,7 @@ import {
   saveLeagueProfile,
   syncAllLocalPredictionsToWorker,
 } from "@/services/predictionLeagueService";
-import { PredictionLeagueProfile, RemotePredictionRow } from "@/types";
+import type { PredictionLeagueProfile, RemotePredictionRow } from "@/types";
 import {
   triggerLightHaptic,
   triggerSelectionHaptic,
@@ -28,7 +28,7 @@ import {
 } from "@/utils/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   RefreshControl,
   ScrollView,

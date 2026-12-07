@@ -16,7 +16,7 @@ import {
   saveNotificationPrefs,
   shouldRunAutoNotificationSync,
 } from "@/services/notificationPrefs";
-import { MatchData } from "@/types";
+import type { MatchData } from "@/types";
 import { clearMemoryStorage } from "@/utils/storage";
 
 describe("notificationPrefs", () => {

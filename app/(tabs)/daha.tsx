@@ -1,5 +1,5 @@
 import { Radius } from "@/constants/theme";
-import { ThemeMode, useAppTheme } from "@/context/ThemeContext";
+import { type ThemeMode, useAppTheme } from "@/context/ThemeContext";
 import { useFixturesQuery } from "@/hooks/useSportsQueries";
 import {
   calculatePredictionStats,

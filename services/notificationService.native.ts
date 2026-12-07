@@ -4,7 +4,7 @@ import {
   getTrackedMatchReminders,
   setTrackedMatchReminders,
 } from "@/services/notificationPrefs";
-import { MatchData, NotificationPreferences } from "@/types";
+import type { MatchData, NotificationPreferences } from "@/types";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";

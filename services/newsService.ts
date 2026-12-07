@@ -1,7 +1,11 @@
-import { NewsData } from "@/types";
+import type { NewsData } from "@/types";
 import { formatIstanbulDate, formatIstanbulTime } from "@/utils/dateTime";
+import { yieldToMain } from "@/utils/performance";
 import { safeFetch } from "@/utils/safeFetch";
-import { getJson, setJson } from "@/utils/storage";
+import {
+  getPersistedEnvelope,
+  setPersistedEnvelopeDeferred,
+} from "@/utils/storage";
 
 interface NewsFeedSpec {
   url: string;
@@ -75,12 +79,25 @@ let lastNewsFetch = 0;
 
 export function getCachedNewsSync(): NewsData[] | null {
   if (cachedNews && cachedNews.length > 0) return cachedNews;
-  const persisted = getJson<NewsData[]>(PERSISTENT_NEWS_KEY);
-  if (Array.isArray(persisted) && persisted.length > 0) {
-    cachedNews = persisted;
-    return persisted;
+  const envelope = getPersistedEnvelope<NewsData[]>(PERSISTENT_NEWS_KEY);
+  if (envelope && Array.isArray(envelope.data) && envelope.data.length > 0) {
+    cachedNews = envelope.data;
+    if (lastNewsFetch === 0 && envelope.updatedAt > 0) {
+      lastNewsFetch = envelope.updatedAt;
+    }
+    return envelope.data;
   }
   return null;
+}
+
+export function getCachedNewsUpdatedAtSync(): number {
+  if (lastNewsFetch > 0) return lastNewsFetch;
+  const envelope = getPersistedEnvelope<NewsData[]>(PERSISTENT_NEWS_KEY);
+  if (envelope && envelope.updatedAt > 0) {
+    lastNewsFetch = envelope.updatedAt;
+    return envelope.updatedAt;
+  }
+  return 0;
 }
 
 export function decodeHtmlEntities(str: string): string {
@@ -198,6 +215,7 @@ export function parseRssXml(
   defaultCategory: string,
   requireFenerbahceKeyword: boolean = false,
   sourceName?: string,
+  maxItems: number = Infinity,
 ): NewsData[] {
   if (!xmlText) return [];
   const rssItems = xmlText.match(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi) || [];
@@ -208,7 +226,7 @@ export function parseRssXml(
   const rawItems = rssItems.length > 0 ? rssItems : atomEntries;
   const parsed: NewsData[] = [];
 
-  for (let index = 0; index < rawItems.length; index++) {
+  for (let index = 0; index < rawItems.length && parsed.length < maxItems; index++) {
     const item = rawItems[index];
     const link = extractEntryLink(item);
     const title =
@@ -235,7 +253,7 @@ export function parseRssXml(
     let publishedAtMs = 0;
     if (pubRaw) {
       const d = new Date(pubRaw);
-      if (!isNaN(d.getTime())) {
+      if (!Number.isNaN(d.getTime())) {
         publishedAtMs = d.getTime();
         date = `${formatIstanbulDate(d)} • ${formatIstanbulTime(d)}`;
       }
@@ -286,7 +304,7 @@ export const fetchNews = async (
       NEWS_FEED_SOURCES.map((src) =>
         safeFetch(src.url, undefined, 5500)
           .then(async (r) => ({
-            text: r && r.ok ? await r.text() : "",
+            text: r?.ok ? await r.text() : "",
             spec: src,
           }))
           .catch(() => ({ text: "", spec: src })),
@@ -296,13 +314,15 @@ export const fetchNews = async (
     const rawCombined: NewsData[] = [];
     for (const { text: xmlText, spec } of responses) {
       if (!xmlText) continue;
+      await yieldToMain();
       const items = parseRssXml(
         xmlText,
         spec.defaultCategory,
         Boolean(spec.requireFenerbahceKeyword),
         spec.sourceName,
+        15,
       );
-      rawCombined.push(...items.slice(0, 15));
+      rawCombined.push(...items);
     }
 
     rawCombined.sort((a, b) => (b.publishedAtMs || 0) - (a.publishedAtMs || 0));
@@ -325,9 +345,14 @@ export const fetchNews = async (
     }
 
     if (newsList.length > 0) {
+      const fetchedAt = Date.now();
       cachedNews = newsList;
-      lastNewsFetch = Date.now();
-      setJson(PERSISTENT_NEWS_KEY, newsList.slice(0, 40));
+      lastNewsFetch = fetchedAt;
+      setPersistedEnvelopeDeferred(
+        PERSISTENT_NEWS_KEY,
+        newsList.slice(0, 40),
+        fetchedAt,
+      );
       return newsList;
     }
 

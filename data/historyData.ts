@@ -1,4 +1,4 @@
-import { HistoricalEvent } from "@/types";
+import type { HistoricalEvent } from "@/types";
 
 export const fenerbahceHistoryEvents: HistoricalEvent[] = [
   {

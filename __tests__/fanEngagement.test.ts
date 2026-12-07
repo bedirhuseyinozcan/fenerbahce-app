@@ -11,7 +11,7 @@ import {
   getPredictionForMatch,
   savePredictionForMatch,
 } from "@/services/fanEngagementService";
-import { MatchData } from "@/types";
+import type { MatchData } from "@/types";
 import {
   clearMemoryStorage,
   getJson,

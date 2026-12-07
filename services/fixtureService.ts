@@ -4,16 +4,27 @@ import {
   parseTbfTeamMatchesJson,
   pickLatestTbfLeagueSeason,
   TBF_API_BASE,
-  TbfCompetitionPrefix,
-  TbfLeagueMeta,
+  type TbfCompetitionPrefix,
+  type TbfLeagueMeta,
 } from "@/features/matches/parsers/tbfBasketball";
 import {
   parseTvfLeagueFixtureHtml,
   TVF_VOLLEYBALL_LEAGUES,
 } from "@/features/matches/parsers/tvfVolleyball";
-import { MatchData, MatchStat, MatchStatus } from "@/types";
+import type { MatchData, MatchStat, MatchStatus } from "@/types";
+import type {
+  EspnCompetitionDto,
+  EspnCompetitorDto,
+  EspnEventDto,
+  EspnEventsResponseDto,
+  EspnSummaryResponseDto,
+  EuroLeagueGamesResponseDto,
+  EuroLeagueLiveHeaderDto,
+  TsdbEventDto,
+  TsdbResponseDto,
+} from "@/types/api";
 import {
-  EuroLeagueDateFields,
+  type EuroLeagueDateFields,
   formatIstanbulDate,
   formatIstanbulTime,
   getEuroLeagueSeasonCode,
@@ -21,8 +32,12 @@ import {
   isSameIstanbulCalendarDay,
   resolveEuroLeagueUtcDate,
 } from "@/utils/dateTime";
+import { yieldToMain } from "@/utils/performance";
 import { safeFetch, safeFetchJson } from "@/utils/safeFetch";
-import { getJson, setJson } from "@/utils/storage";
+import {
+  getPersistedEnvelope,
+  setPersistedEnvelopeDeferred,
+} from "@/utils/storage";
 
 export {
   formatIstanbulDate,
@@ -42,6 +57,8 @@ let cachedFixtures: MatchData[] | null = null;
 let lastFetchTimestamp = 0;
 let inFlightFixturesPromise: Promise<MatchData[]> | null = null;
 const lastGoodByBranch = new Map<string, MatchData[]>();
+const emptyEspnCompetitionCache = new Map<string, number>();
+const EMPTY_ESPN_COMP_TTL_MS = 6 * 60 * 60 * 1000;
 const tvfVolleyballMeta = new Map<
   string,
   { setScores: string[]; setStats: MatchStat[] }
@@ -59,14 +76,24 @@ export function getCachedTvfVolleyballMeta(
   return tvfVolleyballMeta.get(matchId) ?? null;
 }
 
-function loadPersistedFixtures(): MatchData[] | null {
-  const parsed = getJson<MatchData[]>(PERSISTENT_FIXTURES_KEY);
-  return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+function loadPersistedFixturesEnvelope(): {
+  data: MatchData[];
+  updatedAt: number;
+} | null {
+  const envelope = getPersistedEnvelope<MatchData[]>(PERSISTENT_FIXTURES_KEY);
+  if (!envelope || !Array.isArray(envelope.data) || envelope.data.length === 0) {
+    return null;
+  }
+  return envelope;
 }
 
-function savePersistedFixtures(list: MatchData[]): void {
+function loadPersistedFixtures(): MatchData[] | null {
+  return loadPersistedFixturesEnvelope()?.data ?? null;
+}
+
+function savePersistedFixtures(list: MatchData[], updatedAt: number): void {
   if (!Array.isArray(list) || list.length === 0) return;
-  setJson(PERSISTENT_FIXTURES_KEY, list);
+  setPersistedEnvelopeDeferred(PERSISTENT_FIXTURES_KEY, list, updatedAt);
 }
 
 export function isMatchInActiveWindow(
@@ -75,7 +102,7 @@ export function isMatchInActiveWindow(
 ): boolean {
   if (!rawDate) return false;
   const startMs = Date.parse(rawDate);
-  if (isNaN(startMs)) return false;
+  if (Number.isNaN(startMs)) return false;
   return (
     nowMs >= startMs - ACTIVE_WINDOW_BEFORE_MS &&
     nowMs <= startMs + ACTIVE_WINDOW_AFTER_MS
@@ -123,12 +150,25 @@ export function resolveMatchStatus(
 
 export function getCachedFixturesSync(): MatchData[] | null {
   if (cachedFixtures && cachedFixtures.length > 0) return cachedFixtures;
-  const persisted = loadPersistedFixtures();
-  if (persisted && persisted.length > 0) {
-    cachedFixtures = persisted;
-    return persisted;
+  const envelope = loadPersistedFixturesEnvelope();
+  if (envelope && envelope.data.length > 0) {
+    cachedFixtures = envelope.data;
+    if (lastFetchTimestamp === 0 && envelope.updatedAt > 0) {
+      lastFetchTimestamp = envelope.updatedAt;
+    }
+    return envelope.data;
   }
   return null;
+}
+
+export function getCachedFixturesUpdatedAtSync(): number {
+  if (lastFetchTimestamp > 0) return lastFetchTimestamp;
+  const envelope = loadPersistedFixturesEnvelope();
+  if (envelope && envelope.updatedAt > 0) {
+    lastFetchTimestamp = envelope.updatedAt;
+    return envelope.updatedAt;
+  }
+  return 0;
 }
 
 export function getCachedMatchByIdSync(matchId: string): MatchData | null {
@@ -144,18 +184,24 @@ const ESPN_FOOTBALL_COMPETITIONS: { slug: string; label: string }[] = [
   { slug: "uefa.europa.conf", label: "UEFA Konferans Ligi" },
 ];
 
-function extractEspnScore(c: any): string {
-  if (c?.score?.displayValue !== undefined) {
-    return String(c.score.displayValue);
+function extractEspnScore(c?: EspnCompetitorDto): string {
+  const s = c?.score;
+  if (
+    typeof s === "object" &&
+    s !== null &&
+    s.displayValue !== undefined &&
+    s.displayValue !== null
+  ) {
+    return String(s.displayValue);
   }
-  if (typeof c?.score === "number" || typeof c?.score === "string") {
-    return String(c.score);
+  if (typeof s === "number" || typeof s === "string") {
+    return String(s);
   }
   return "0";
 }
 
 function formatEspnRound(
-  comp: any,
+  comp: EspnCompetitionDto,
   compFallback: string,
 ): string {
   if (comp.round?.displayName) {
@@ -175,15 +221,15 @@ function formatEspnRound(
 }
 
 function parseEspnEventObject(
-  event: any,
+  event: EspnEventDto,
   compFallback: string,
   leagueSlug: string,
 ): MatchData | null {
   const comp = event?.competitions?.[0];
   if (!comp) return null;
 
-  const homeComp = comp.competitors?.find((c: any) => c.homeAway === "home");
-  const awayComp = comp.competitors?.find((c: any) => c.homeAway === "away");
+  const homeComp = comp.competitors?.find((c) => c.homeAway === "home");
+  const awayComp = comp.competitors?.find((c) => c.homeAway === "away");
   if (!homeComp || !awayComp) return null;
 
   const homeName = homeComp.team?.displayName || "Ev Sahibi";
@@ -207,7 +253,7 @@ function parseEspnEventObject(
     ? comp.status?.type?.shortDetail || comp.status?.displayClock || "CANLI"
     : undefined;
 
-  const dateObj = new Date(comp.date);
+  const dateObj = new Date(comp.date || "");
   const dateStr = formatIstanbulDate(dateObj);
   const timeStr = formatIstanbulTime(dateObj);
   const compName = comp.notes?.[0]?.headline || compFallback;
@@ -305,48 +351,81 @@ export async function resolveTbfLeagueAndTeam(
 
 async function fetchFootballFixtures(matchMap: Map<string, MatchData>): Promise<void> {
   try {
-    const scheduleFixtureReqs = ESPN_FOOTBALL_COMPETITIONS.map((comp) =>
-      safeFetchJson<any>(
-        `https://site.api.espn.com/apis/site/v2/sports/soccer/${comp.slug}/teams/436/schedule?fixture=true`,
-      ).then((data) => ({ data, comp })),
-    );
-    const scheduleMainReqs = ESPN_FOOTBALL_COMPETITIONS.map((comp) =>
-      safeFetchJson<any>(
+    const nowStart = Date.now();
+    const activeCompetitions = ESPN_FOOTBALL_COMPETITIONS.filter((comp) => {
+      if (comp.slug === "tur.1") return true;
+      const emptySince = emptyEspnCompetitionCache.get(comp.slug);
+      return !emptySince || nowStart - emptySince >= EMPTY_ESPN_COMP_TTL_MS;
+    });
+
+    const scheduleMainReqs = activeCompetitions.map((comp) =>
+      safeFetchJson<EspnEventsResponseDto>(
         `https://site.api.espn.com/apis/site/v2/sports/soccer/${comp.slug}/teams/436/schedule`,
       ).then((data) => ({ data, comp })),
     );
-    const scoreboardReqs = ESPN_FOOTBALL_COMPETITIONS.map((comp) =>
-      safeFetchJson<any>(
+    const scoreboardReqs = activeCompetitions.map((comp) =>
+      safeFetchJson<EspnEventsResponseDto>(
         `https://site.api.espn.com/apis/site/v2/sports/soccer/${comp.slug}/scoreboard`,
       ).then((data) => ({ data, comp })),
     );
 
-    const [fixtureList, mainList, scoreboardList] = await Promise.all([
-      Promise.all(scheduleFixtureReqs),
+    const [mainList, scoreboardList] = await Promise.all([
       Promise.all(scheduleMainReqs),
       Promise.all(scoreboardReqs),
     ]);
 
     const applyBatch = (
-      batch: { data: any; comp: { slug: string; label: string } }[],
+      batch: {
+        data: EspnEventsResponseDto | null;
+        comp: { slug: string; label: string };
+      }[],
       authoritative: boolean,
-    ) => {
+    ): Set<string> => {
+      const compsWithEvents = new Set<string>();
       for (const { data, comp } of batch) {
         if (!Array.isArray(data?.events)) continue;
         for (const ev of data.events) {
           const parsed = parseEspnEventObject(ev, comp.label, comp.slug);
           if (!parsed) continue;
+          compsWithEvents.add(comp.slug);
           matchMap.set(
             parsed.id,
             mergeMatchPreferringFresh(matchMap.get(parsed.id), parsed, authoritative),
           );
         }
       }
+      return compsWithEvents;
     };
 
-    applyBatch(fixtureList, false);
-    applyBatch(mainList, false);
-    applyBatch(scoreboardList, true);
+    const mainMatched = applyBatch(mainList, false);
+    const scoreboardMatched = applyBatch(scoreboardList, true);
+
+    const needsFixtureQuery = activeCompetitions.filter((comp) => {
+      const hasAny = mainMatched.has(comp.slug) || scoreboardMatched.has(comp.slug);
+      if (!hasAny) {
+        if (comp.slug !== "tur.1") {
+          emptyEspnCompetitionCache.set(comp.slug, nowStart);
+        }
+        return false;
+      }
+      const hasUpcoming = Array.from(matchMap.values()).some(
+        (m) => m.leagueSlug === comp.slug && m.status === "upcoming",
+      );
+      return !hasUpcoming;
+    });
+
+    if (needsFixtureQuery.length > 0) {
+      const fixtureList = await Promise.all(
+        needsFixtureQuery.map((comp) =>
+          safeFetchJson<EspnEventsResponseDto>(
+            `https://site.api.espn.com/apis/site/v2/sports/soccer/${comp.slug}/teams/436/schedule?fixture=true`,
+          ).then((data) => ({ data, comp })),
+        ),
+      );
+      applyBatch(fixtureList, false);
+    }
+
+    await yieldToMain();
 
     const nowMs = Date.now();
     const activeFootball = Array.from(matchMap.values()).filter(
@@ -359,13 +438,13 @@ async function fetchFootballFixtures(matchMap: Map<string, MatchData>): Promise<
       await Promise.all(
         activeFootball.slice(0, 3).map(async (m) => {
           const slug = m.leagueSlug || "tur.1";
-          const summary = await safeFetchJson<any>(
+          const summary = await safeFetchJson<EspnSummaryResponseDto>(
             `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/summary?event=${m.id}`,
           );
           const comp = summary?.header?.competitions?.[0];
           if (!comp) return;
-          const homeComp = comp.competitors?.find((c: any) => c.homeAway === "home");
-          const awayComp = comp.competitors?.find((c: any) => c.homeAway === "away");
+          const homeComp = comp.competitors?.find((c) => c.homeAway === "home");
+          const awayComp = comp.competitors?.find((c) => c.homeAway === "away");
           if (!homeComp || !awayComp) return;
 
           const state = comp.status?.type?.state;
@@ -399,14 +478,15 @@ async function fetchFootballFixtures(matchMap: Map<string, MatchData>): Promise<
 async function fetchEuroLeagueFixtures(matchMap: Map<string, MatchData>): Promise<void> {
   try {
     const seasonCode = getEuroLeagueSeasonCode();
-    const euroData = await safeFetchJson<any>(
+    const euroData = await safeFetchJson<EuroLeagueGamesResponseDto>(
       `https://api-live.euroleague.net/v2/competitions/E/seasons/${seasonCode}/games`,
     );
     if (!Array.isArray(euroData?.data)) return;
 
     const fbGames = euroData.data.filter(
-      (g: any) => g.local?.club?.code === "ULK" || g.road?.club?.code === "ULK",
+      (g) => g.local?.club?.code === "ULK" || g.road?.club?.code === "ULK",
     );
+    await yieldToMain();
 
     const activeGameCodes: { matchId: string; gameCode: number }[] = [];
     const nowMs = Date.now();
@@ -471,7 +551,7 @@ async function fetchEuroLeagueFixtures(matchMap: Map<string, MatchData>): Promis
     if (activeGameCodes.length > 0) {
       await Promise.all(
         activeGameCodes.slice(0, 2).map(async ({ matchId, gameCode }) => {
-          const header = await safeFetchJson<any>(
+          const header = await safeFetchJson<EuroLeagueLiveHeaderDto>(
             `https://live.euroleague.net/api/Header?gamecode=${gameCode}&seasoncode=${seasonCode}`,
           );
           if (!header) return;
@@ -516,14 +596,16 @@ async function fetchTbfBasketballFixtures(matchMap: Map<string, MatchData>): Pro
     const [bslResolved, kbslResolved, dailyJson] = await Promise.all([
       resolveTbfLeagueAndTeam("bsl"),
       resolveTbfLeagueAndTeam("kbsl"),
-      safeFetchJson<any>(`${TBF_API_BASE}/Match/get-daily-matches?matchDate=${todayKey}`),
+      safeFetchJson<unknown>(
+        `${TBF_API_BASE}/Match/get-daily-matches?matchDate=${todayKey}`,
+      ),
     ]);
 
     const teamFetches: Promise<MatchData[]>[] = [];
     for (const resolved of [bslResolved, kbslResolved]) {
-      if (resolved && resolved.teamProcessId) {
+      if (resolved?.teamProcessId) {
         teamFetches.push(
-          safeFetchJson<any>(
+          safeFetchJson<unknown>(
             `${TBF_API_BASE}/Team/get-team-detail-matches-by-season-and-league?teamProcessId=${resolved.teamProcessId}&seasonId=${resolved.meta.seasonId}&leagueId=${resolved.meta.activityId}`,
           ).then((json) => parseTbfTeamMatchesJson(json, resolved.meta)),
         );
@@ -549,18 +631,20 @@ async function fetchTbfBasketballFixtures(matchMap: Map<string, MatchData>): Pro
 async function fetchVolleyballFixtures(matchMap: Map<string, MatchData>): Promise<void> {
   let tvfMatchCount = 0;
   try {
-    const tvfResults = await Promise.all(
+    const tvfHtmlPages = await Promise.all(
       TVF_VOLLEYBALL_LEAGUES.map(async (league) => {
         const res = await safeFetch(
           `https://tvf.org.tr/lig/${league.slug}?sekme=fikstur`,
         );
-        if (!res || !res.ok) return [];
-        const html = await res.text();
-        return parseTvfLeagueFixtureHtml(html, league.competitionLabel);
+        if (!res?.ok) return { html: "", label: league.competitionLabel };
+        return { html: await res.text(), label: league.competitionLabel };
       }),
     );
 
-    for (const entries of tvfResults) {
+    for (const page of tvfHtmlPages) {
+      if (!page.html) continue;
+      await yieldToMain();
+      const entries = parseTvfLeagueFixtureHtml(page.html, page.label);
       for (const entry of entries) {
         matchMap.set(entry.match.id, entry.match);
         tvfVolleyballMeta.set(entry.match.id, {
@@ -584,11 +668,14 @@ async function fetchVolleyballFixtures(matchMap: Map<string, MatchData>): Promis
       ]);
 
       const parseTsdbVolley = async (res: Response | null) => {
-        if (!res || !res.ok) return;
-        const data = await res.json();
-        const events = [...(data.results || []), ...(data.events || [])];
+        if (!res?.ok) return;
+        const data = (await res.json()) as TsdbResponseDto;
+        const events: TsdbEventDto[] = [
+          ...(data.results || []),
+          ...(data.events || []),
+        ];
 
-        events.forEach((item: any) => {
+        events.forEach((item) => {
           const isFBHome = item.strHomeTeam?.includes("Fenerbah");
           const isFBAway = item.strAwayTeam?.includes("Fenerbah");
           const matchId = `tsdb-${item.idEvent}`;
@@ -598,7 +685,7 @@ async function fetchVolleyballFixtures(matchMap: Map<string, MatchData>): Promis
             : undefined;
           const dateObj = rawDateStr
             ? new Date(rawDateStr)
-            : new Date(item.dateEvent);
+            : new Date(item.dateEvent || "");
 
           const hasScores =
             item.intHomeScore !== null &&
@@ -620,10 +707,14 @@ async function fetchVolleyballFixtures(matchMap: Map<string, MatchData>): Promis
             branch: "Voleybol",
             competition: item.strLeague || "SMS Grup Efeler Ligi",
             round: item.intRound ? `${item.intRound}. Hafta` : "Lig Maçı",
-            homeTeam: isFBHome ? "Fenerbahçe Medicana" : item.strHomeTeam,
+            homeTeam: isFBHome
+              ? "Fenerbahçe Medicana"
+              : item.strHomeTeam || "Ev Sahibi",
             homeLogo: isFBHome ? "fener.png" : item.strHomeTeamBadge,
             homeScore: hasScores ? String(item.intHomeScore) : null,
-            awayTeam: isFBAway ? "Fenerbahçe Medicana" : item.strAwayTeam,
+            awayTeam: isFBAway
+              ? "Fenerbahçe Medicana"
+              : item.strAwayTeam || "Deplasman",
             awayLogo: isFBAway ? "fener.png" : item.strAwayTeamBadge,
             awayScore: hasScores ? String(item.intAwayScore) : null,
             date: formatIstanbulDate(dateObj),
@@ -722,9 +813,10 @@ export const fetchFixtures = async (
 
       const result = [...liveMatches, ...upcoming, ...past];
       if (result.length > 0) {
+        const fetchedAt = Date.now();
         cachedFixtures = result;
-        lastFetchTimestamp = Date.now();
-        savePersistedFixtures(result);
+        lastFetchTimestamp = fetchedAt;
+        savePersistedFixtures(result, fetchedAt);
       }
       return result;
     } catch {

@@ -4,7 +4,7 @@ import {
   getTrackedMatchReminders,
   setTrackedMatchReminders,
 } from "@/services/notificationPrefs";
-import { MatchData, NotificationPreferences } from "@/types";
+import type { MatchData, NotificationPreferences } from "@/types";
 
 export type PermissionState = "granted" | "denied" | "undetermined";
 

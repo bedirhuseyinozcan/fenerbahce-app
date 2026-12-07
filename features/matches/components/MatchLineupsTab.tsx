@@ -1,14 +1,18 @@
 import SoccerPitch from "@/components/SoccerPitch";
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
-import { MatchDetailData } from "@/types";
+import type { MatchDetailData } from "@/types";
 import { triggerSelectionHaptic } from "@/utils/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import React, { useState } from "react";
+import { memo, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
-export function MatchLineupsTab({ match }: { match: MatchDetailData }) {
+export const MatchLineupsTab = memo(function MatchLineupsTab({
+  match,
+}: {
+  match: MatchDetailData;
+}) {
   const { theme, brand } = useAppTheme();
   const [selectedTeamLineup, setSelectedTeamLineup] = useState<"home" | "away">(
     "home",
@@ -251,7 +255,7 @@ export function MatchLineupsTab({ match }: { match: MatchDetailData }) {
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   tabContentContainer: {

@@ -1,11 +1,15 @@
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
-import { MatchDetailData, MatchStat } from "@/types";
+import type { MatchDetailData, MatchStat } from "@/types";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import React from "react";
+import { memo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-export function MatchStatsTab({ match }: { match: MatchDetailData }) {
+export const MatchStatsTab = memo(function MatchStatsTab({
+  match,
+}: {
+  match: MatchDetailData;
+}) {
   const { theme, brand, isDark } = useAppTheme();
   const homeBarColor = isDark ? brand.yellow : brand.navy;
   const awayBarColor = isDark ? "#64748B" : "#90A4AE";
@@ -185,7 +189,7 @@ export function MatchStatsTab({ match }: { match: MatchDetailData }) {
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   tabContentContainer: {

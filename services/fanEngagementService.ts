@@ -1,5 +1,5 @@
 import { resolveMatchStatus } from "@/services/fixtureService";
-import { MatchData, PredictionData } from "@/types";
+import type { MatchData, PredictionData } from "@/types";
 import { getJson, getString, setJson, setString } from "@/utils/storage";
 import { Linking } from "react-native";
 
@@ -51,7 +51,7 @@ export function evaluatePredictionResult(
 
   const actualH = parseInt(String(match.homeScore), 10);
   const actualA = parseInt(String(match.awayScore), 10);
-  if (isNaN(actualH) || isNaN(actualA)) {
+  if (Number.isNaN(actualH) || Number.isNaN(actualA)) {
     return { status: "pending", points: 0 };
   }
 

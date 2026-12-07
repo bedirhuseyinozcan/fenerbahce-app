@@ -27,7 +27,7 @@ import {
   resolveEuroLeagueUtcDate,
   resolveMatchStatus,
 } from "@/services/fixtureService";
-import {
+import type {
   Lineup,
   MatchData,
   MatchDetailData,
@@ -36,11 +36,22 @@ import {
   MatchStatus,
   Player,
 } from "@/types";
+import type {
+  EspnCompetitorDto,
+  EspnSummaryResponseDto,
+  EspnTeamRosterDto,
+  EuroLeagueGamesResponseDto,
+  EuroLeagueLiveBoxscoreDto,
+  EuroLeagueLiveHeaderDto,
+  EuroLeagueTeamBoxDto,
+  TbfMatchHeaderResponseDto,
+  TbfMatchStatResponseDto,
+} from "@/types/api";
 import { parseIstanbulLocalIsoToUtc } from "@/utils/dateTime";
 import { safeFetch, safeFetchJson } from "@/utils/safeFetch";
 
 function extractScore(
-  compParticipant: any,
+  compParticipant?: EspnCompetitorDto,
   cachedScore?: string | null,
 ): string | null {
   if (!compParticipant) return cachedScore ?? null;
@@ -94,8 +105,8 @@ export function getInstantMatchPreview(
 }
 
 function buildEuroLeagueBoxscoreStats(
-  homeTeamStats: any,
-  awayTeamStats: any,
+  homeTeamStats?: EuroLeagueTeamBoxDto,
+  awayTeamStats?: EuroLeagueTeamBoxDto,
 ): MatchStat[] {
   if (!homeTeamStats || !awayTeamStats) return [];
   const h = homeTeamStats.totr || homeTeamStats.Total || {};
@@ -191,17 +202,17 @@ export const getMatchDetail = async (
             ),
           ),
         );
-        const res = responses.find((r) => r && r.ok) || null;
+        const res = responses.find((r) => r?.ok) || null;
 
-        if (res && res.ok) {
-          const d = await res.json();
+        if (res?.ok) {
+          const d = (await res.json()) as EspnSummaryResponseDto;
           const comp = d.header?.competitions?.[0];
           if (comp) {
             const homeComp = comp.competitors?.find(
-              (c: any) => c.homeAway === "home",
+              (c) => c.homeAway === "home",
             );
             const awayComp = comp.competitors?.find(
-              (c: any) => c.homeAway === "away",
+              (c) => c.homeAway === "away",
             );
             const isFBHome =
               homeComp?.team?.displayName?.toLowerCase().includes("fenerbah") ||
@@ -239,50 +250,48 @@ export const getMatchDetail = async (
                 "CANLI"
               : undefined;
 
-            const dateObj = new Date(comp.date);
+            const dateObj = new Date(comp.date || "");
             const dateStr = formatIstanbulDate(dateObj);
             const timeStr = formatIstanbulTime(dateObj);
             const homeRoster = d.rosters?.find(
-              (r: any) => r.team?.id === homeComp?.id,
+              (r) => r.team?.id === homeComp?.id,
             );
             const awayRoster = d.rosters?.find(
-              (r: any) => r.team?.id === awayComp?.id,
+              (r) => r.team?.id === awayComp?.id,
             );
 
-            const mapLineupFromRoster = (rosterData: any): Lineup => {
+            const mapLineupFromRoster = (
+              rosterData?: EspnTeamRosterDto,
+            ): Lineup => {
               if (
                 rosterData?.roster &&
                 Array.isArray(rosterData.roster) &&
                 rosterData.roster.length > 0
               ) {
-                const starters = rosterData.roster.filter(
-                  (p: any) => p.starter,
-                );
-                const subs = rosterData.roster.filter((p: any) => !p.starter);
+                const starters = rosterData.roster.filter((p) => p.starter);
+                const subs = rosterData.roster.filter((p) => !p.starter);
 
-                let startingXI: Player[] = starters.map(
-                  (p: any, idx: number) => ({
-                    id: String(p.athlete?.id || `st-${idx}`),
-                    number: parseInt(p.jersey, 10) || idx + 1,
-                    name:
-                      p.athlete?.displayName ||
-                      p.athlete?.fullName ||
-                      "Futbolcu",
-                    position: mapPositionAbbr(p.position?.displayName),
-                    gridPosition: getPitchCoordinates(
-                      p.formationPlace,
-                      p.position?.displayName,
-                      p.position?.abbreviation,
-                      rosterData.formation,
-                    ),
-                  }),
-                );
+                let startingXI: Player[] = starters.map((p, idx) => ({
+                  id: String(p.athlete?.id || `st-${idx}`),
+                  number: parseInt(p.jersey || "", 10) || idx + 1,
+                  name:
+                    p.athlete?.displayName ||
+                    p.athlete?.fullName ||
+                    "Futbolcu",
+                  position: mapPositionAbbr(p.position?.displayName),
+                  gridPosition: getPitchCoordinates(
+                    p.formationPlace,
+                    p.position?.displayName,
+                    p.position?.abbreviation,
+                    rosterData.formation,
+                  ),
+                }));
 
                 startingXI = resolveLineupCollisions(startingXI);
 
-                const substitutes = subs.map((p: any, idx: number) => ({
+                const substitutes = subs.map((p, idx) => ({
                   id: String(p.athlete?.id || `sub-${idx}`),
-                  number: parseInt(p.jersey, 10) || idx + 12,
+                  number: parseInt(p.jersey || "", 10) || idx + 12,
                   name:
                     p.athlete?.displayName || p.athlete?.fullName || "Yedek",
                   position: mapPositionAbbr(p.position?.displayName),
@@ -343,7 +352,7 @@ export const getMatchDetail = async (
             }[] = [];
 
             if (Array.isArray(d.keyEvents)) {
-              d.keyEvents.forEach((k: any, idx: number) => {
+              d.keyEvents.forEach((k, idx) => {
                 const parsed = parseAndTranslateEspnEvent(
                   k,
                   homeComp,
@@ -380,10 +389,10 @@ export const getMatchDetail = async (
 
             const stats: MatchStat[] = [];
             const t0 = d.boxscore?.teams?.find(
-              (t: any) => t.team?.id === homeComp?.id,
+              (t) => t.team?.id === homeComp?.id,
             );
             const t1 = d.boxscore?.teams?.find(
-              (t: any) => t.team?.id === awayComp?.id,
+              (t) => t.team?.id === awayComp?.id,
             );
 
             const statNameMap: { [key: string]: string } = {
@@ -399,12 +408,11 @@ export const getMatchDetail = async (
             };
 
             if (t0 && t1 && Array.isArray(t0.statistics)) {
-              t0.statistics.forEach((s0: any) => {
-                const turkishLabel = statNameMap[s0.name];
+              t0.statistics.forEach((s0) => {
+                const statName = s0.name || "";
+                const turkishLabel = statNameMap[statName];
                 if (turkishLabel) {
-                  const s1 = t1.statistics?.find(
-                    (x: any) => x.name === s0.name,
-                  );
+                  const s1 = t1.statistics?.find((x) => x.name === statName);
                   const hVal = s0.displayValue || "0";
                   const aVal = s1?.displayValue || "0";
                   const hNum = parseFloat(hVal) || 0;
@@ -561,8 +569,12 @@ export const getMatchDetail = async (
       const tbfNumericId = matchId.replace("tbf-", "");
       try {
         const [headerJson, statJson] = await Promise.all([
-          safeFetchJson<any>(`${TBF_API_BASE}/Match/mac-header?matchId=${tbfNumericId}`),
-          safeFetchJson<any>(`${TBF_API_BASE}/Match/mac-istatistik?matchId=${tbfNumericId}`),
+          safeFetchJson<TbfMatchHeaderResponseDto>(
+            `${TBF_API_BASE}/Match/mac-header?matchId=${tbfNumericId}`,
+          ),
+          safeFetchJson<TbfMatchStatResponseDto>(
+            `${TBF_API_BASE}/Match/mac-istatistik?matchId=${tbfNumericId}`,
+          ),
         ]);
 
         const hData = headerJson?.data;
@@ -626,8 +638,8 @@ export const getMatchDetail = async (
             hData.firstAssistantReferee,
             hData.secondAssistantReferee,
           ]
-            .filter(Boolean)
-            .map((r: string) => formatTbfNameTr(r))
+            .filter((r): r is string => Boolean(r))
+            .map((r) => formatTbfNameTr(r))
             .join(", ");
 
           const tbfDetail: MatchDetailData = {
@@ -675,18 +687,18 @@ export const getMatchDetail = async (
       try {
         const seasonCode = getEuroLeagueSeasonCode();
         const [euroData, liveHeader, liveBoxscore] = await Promise.all([
-          safeFetchJson<any>(
+          safeFetchJson<EuroLeagueGamesResponseDto>(
             `https://api-live.euroleague.net/v2/competitions/E/seasons/${seasonCode}/games`,
           ),
-          safeFetchJson<any>(
+          safeFetchJson<EuroLeagueLiveHeaderDto>(
             `https://live.euroleague.net/api/Header?gamecode=${gameCode}&seasoncode=${seasonCode}`,
           ),
-          safeFetchJson<any>(
+          safeFetchJson<EuroLeagueLiveBoxscoreDto>(
             `https://live.euroleague.net/api/Boxscore?gamecode=${gameCode}&seasoncode=${seasonCode}`,
           ),
         ]);
 
-        const game = euroData?.data?.find((g: any) => g.gameCode === gameCode);
+        const game = euroData?.data?.find((g) => g.gameCode === gameCode);
         if (game || liveHeader) {
           const isFBLocal =
             game?.local?.club?.code === "ULK" ||
@@ -805,13 +817,16 @@ export const getMatchDetail = async (
           const homeBox = boxStatsList[0];
           const awayBox = boxStatsList[1];
 
-          const mapEuroLineup = (teamBox: any, fallbackCoach: string): Lineup => {
+          const mapEuroLineup = (
+            teamBox: EuroLeagueTeamBoxDto | undefined,
+            fallbackCoach: string,
+          ): Lineup => {
             const players = Array.isArray(teamBox?.PlayersStats)
               ? teamBox.PlayersStats
               : [];
             if (players.length === 0) return getUnconfirmedLineup();
-            const starters = players.filter((p: any) => Number(p?.IsStarter) === 1);
-            const bench = players.filter((p: any) => Number(p?.IsStarter) !== 1);
+            const starters = players.filter((p) => Number(p?.IsStarter) === 1);
+            const bench = players.filter((p) => Number(p?.IsStarter) !== 1);
             return buildBasketballLineup(
               starters.length > 0 ? starters : players.slice(0, 5),
               starters.length > 0 ? bench : players.slice(5),

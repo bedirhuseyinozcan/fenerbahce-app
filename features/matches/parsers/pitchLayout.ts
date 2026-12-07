@@ -1,4 +1,4 @@
-import { Lineup, Player } from "@/types";
+import type { Lineup, Player } from "@/types";
 
 export function getPitchCoordinates(
   formationPlace?: number | string,
@@ -11,7 +11,7 @@ export function getPitchCoordinates(
       ? parseInt(String(formationPlace), 10)
       : NaN;
 
-  if (!isNaN(pNum) && pNum >= 1 && pNum <= 11) {
+  if (!Number.isNaN(pNum) && pNum >= 1 && pNum <= 11) {
     if (formation === "4-1-4-1") {
       switch (pNum) {
         case 1:

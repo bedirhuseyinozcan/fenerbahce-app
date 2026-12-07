@@ -1,7 +1,6 @@
 import { useAppTheme } from "@/context/ThemeContext";
-import { Song } from "@/data/marslarData";
+import type { Song } from "@/data/marslarData";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import React from "react";
 import {
   Modal,
   ScrollView,

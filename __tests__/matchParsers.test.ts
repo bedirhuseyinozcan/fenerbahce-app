@@ -6,7 +6,7 @@ import {
 } from "@/features/matches/parsers/espnEvents";
 import { computeMatchMomentum } from "@/features/matches/parsers/momentum";
 import { resolveLineupCollisions } from "@/features/matches/parsers/pitchLayout";
-import { Player } from "@/types";
+import type { Player } from "@/types";
 
 const homeComp = { id: "436", team: { displayName: "Fenerbahçe" } };
 const awayComp = { id: "999", team: { displayName: "Galatasaray" } };

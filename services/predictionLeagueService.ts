@@ -7,12 +7,16 @@ import {
   getNotificationPrefs,
   getOrCreateDeviceId,
 } from "@/services/notificationPrefs";
-import {
+import type {
   LeaderboardEntry,
   MatchData,
   PredictionLeagueProfile,
   RemotePredictionRow,
 } from "@/types";
+import type {
+  WorkerErrorResponseDto,
+  WorkerPredictionsResponseDto,
+} from "@/types/api";
 import { getJson, setJson } from "@/utils/storage";
 
 const LEAGUE_PROFILE_KEY = "fb_prediction_league_profile_v1";
@@ -197,7 +201,9 @@ export async function syncPredictionToWorker(
       }),
     });
     if (!res.ok) {
-      const errJson: any = await res.json().catch(() => null);
+      const errJson = (await res
+        .json()
+        .catch(() => null)) as WorkerErrorResponseDto | null;
       return {
         synced: false,
         message: errJson?.error || `Sunucu HTTP ${res.status} döndü.`,
@@ -305,10 +311,8 @@ export async function fetchRoomPredictions(roomCodeInput?: string): Promise<{
         message: `Oda verisi alınamadı (HTTP ${res.status}).`,
       };
     }
-    const json: any = await res.json();
-    const rawList: any[] = Array.isArray(json?.predictions)
-      ? json.predictions
-      : [];
+    const json = (await res.json()) as WorkerPredictionsResponseDto;
+    const rawList = Array.isArray(json?.predictions) ? json.predictions : [];
     const predictions: RemotePredictionRow[] = rawList.map((r) => ({
       roomCode: String(r.room_code || code),
       deviceId: String(r.device_id || ""),
@@ -327,11 +331,12 @@ export async function fetchRoomPredictions(roomCodeInput?: string): Promise<{
           ? `✅ ${code} odasında ${predictions.length} tahmin yüklendi.`
           : `ℹ️ ${code} odasında henüz tahmin yok. İlk tahmini sen yap!`,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const errMessage = err instanceof Error ? err.message : "Ağ hatası";
     return {
       ok: false,
       predictions: [],
-      message: `❌ Oda çekilemedi: ${err?.message || "Ağ hatası"}`,
+      message: `❌ Oda çekilemedi: ${errMessage}`,
     };
   }
 }

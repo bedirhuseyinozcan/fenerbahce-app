@@ -1,4 +1,4 @@
-import { Athlete, AthleteSeasonStats } from "@/types";
+import type { Athlete, AthleteSeasonStats } from "@/types";
 
 function extractEspnFootballStats(athleteObj: any): AthleteSeasonStats | undefined {
   const categories = athleteObj?.statistics?.splits?.categories;
@@ -129,7 +129,7 @@ export function formatPersonName(rawName: string): string {
 function computeAgeFromBirthDate(birthDate?: string): number | undefined {
   if (!birthDate) return undefined;
   const dob = new Date(birthDate);
-  if (isNaN(dob.getTime())) return undefined;
+  if (Number.isNaN(dob.getTime())) return undefined;
   const now = new Date();
   let age = now.getFullYear() - dob.getFullYear();
   const m = now.getMonth() - dob.getMonth();
