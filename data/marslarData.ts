@@ -6,7 +6,7 @@ export interface Song {
   duration: string;
   durationSec: number;
   audioUrl: string | number;
-  coverImage: string;
+  coverImage?: string;
   lyrics: string[];
 }
 
@@ -19,7 +19,7 @@ export const marslarList: Song[] = [
     duration: "3:42",
     durationSec: 222,
     audioUrl: "https://github.com/bedirhuseyinozcan/fenerbahce-app/releases/download/v1.0.0-audio/Kirac-100-Yil-Sarkisi.mp3",
-    coverImage: "https://media.fenerbahce.org/getmedia/5c3702c2-d352-45e3-b09e-7341857c50be/stad.jpg",
+    coverImage: "",
     lyrics: [
       "Cihatlar, Lefterler, Canlar, Fikretler",
       "Gündüzler, Enginler, Rıdvanlar, Aykutlar",
@@ -45,7 +45,7 @@ export const marslarList: Song[] = [
     duration: "2:55",
     durationSec: 175,
     audioUrl: "https://github.com/bedirhuseyinozcan/fenerbahce-app/releases/download/v1.0.0-audio/Nesrin.Sipahi.Fenerbahce.Marsi.Yasa.Fenerbahce.1974.mp3",
-    coverImage: "https://media.fenerbahce.org/getmedia/5c3702c2-d352-45e3-b09e-7341857c50be/stad.jpg",
+    coverImage: "",
     lyrics: [
       "Dillere destan, kalplere sultan,",
       "Gözlerde ışıksın sen sarı-lacivert!",
@@ -69,7 +69,7 @@ export const marslarList: Song[] = [
     duration: "3:10",
     durationSec: 190,
     audioUrl: "https://github.com/bedirhuseyinozcan/fenerbahce-app/releases/download/v1.0.0-audio/Selcuk.Abay.-.Bizler.inandik.Fenerbahce.Marsi.2021.mp3",
-    coverImage: "https://media.fenerbahce.org/getmedia/5c3702c2-d352-45e3-b09e-7341857c50be/stad.jpg",
+    coverImage: "",
     lyrics: [
       "Bizler inandık siz de inanın,",
       "Bizim için bu maçı alın!",
@@ -90,7 +90,7 @@ export const marslarList: Song[] = [
     duration: "3:30",
     durationSec: 210,
     audioUrl: "https://github.com/bedirhuseyinozcan/fenerbahce-app/releases/download/v1.0.0-audio/Fenerbahce.Taraftari.Samanyolu.Klibi.FB.TV.mp3",
-    coverImage: "https://media.fenerbahce.org/getmedia/5c3702c2-d352-45e3-b09e-7341857c50be/stad.jpg",
+    coverImage: "",
     lyrics: [
       "Bir şarkısın sen ömür boyu sürecek,",
       "Dudaklarımdan yıllarca düşmeyecek...",
@@ -111,7 +111,7 @@ export const marslarList: Song[] = [
     duration: "3:45",
     durationSec: 225,
     audioUrl: "https://github.com/bedirhuseyinozcan/fenerbahce-app/releases/download/v1.0.0-audio/KFY.-.Ne.Sevmek.Ne.Sevilmek.mp3",
-    coverImage: "https://media.fenerbahce.org/getmedia/5c3702c2-d352-45e3-b09e-7341857c50be/stad.jpg",
+    coverImage: "",
     lyrics: [
       "Ne sevmek ne sevilmek,",
       "Bizi bir tek sen anlarsın...",
@@ -132,7 +132,7 @@ export const marslarList: Song[] = [
     duration: "3:05",
     durationSec: 185,
     audioUrl: "https://github.com/bedirhuseyinozcan/fenerbahce-app/releases/download/v1.0.0-audio/Bir.sabah.tuttu.babam.elimden.mp3",
-    coverImage: "https://media.fenerbahce.org/getmedia/5c3702c2-d352-45e3-b09e-7341857c50be/stad.jpg",
+    coverImage: "",
     lyrics: [
       "Bir sabah tuttu babam elimden,",
       "Götürdü beni Kadıköy'e...",
@@ -153,7 +153,7 @@ export const marslarList: Song[] = [
     duration: "2:40",
     durationSec: 160,
     audioUrl: "https://github.com/bedirhuseyinozcan/fenerbahce-app/releases/download/v1.0.0-audio/Kan.Agladi.Bu.Yurekler.-.20.mp3",
-    coverImage: "https://media.fenerbahce.org/getmedia/5c3702c2-d352-45e3-b09e-7341857c50be/stad.jpg",
+    coverImage: "",
     lyrics: [
       "Kan ağladı bu yürekler uykusuz gecelerde,",
       "İsmin yankılandı dillerde!",
@@ -172,7 +172,7 @@ export const marslarList: Song[] = [
     duration: "3:10",
     durationSec: 190,
     audioUrl: "https://github.com/bedirhuseyinozcan/fenerbahce-app/releases/download/v1.0.0-audio/Kederli.Gunler.Olsada.Bazen.mp3",
-    coverImage: "https://media.fenerbahce.org/getmedia/5c3702c2-d352-45e3-b09e-7341857c50be/stad.jpg",
+    coverImage: "",
     lyrics: [
       "Kederli günler olsa da bazen,",
       "Gülümseriz yine kalbimizden!",
@@ -191,7 +191,7 @@ export const marslarList: Song[] = [
     duration: "2:50",
     durationSec: 170,
     audioUrl: "https://github.com/bedirhuseyinozcan/fenerbahce-app/releases/download/v1.0.0-audio/Mutlulukta.Kederde.-.Kaderimiz.Yazilmis.Seninle.Fenerbahce.Tribun.Marsi.Official.Video.mp3",
-    coverImage: "https://media.fenerbahce.org/getmedia/5c3702c2-d352-45e3-b09e-7341857c50be/stad.jpg",
+    coverImage: "",
     lyrics: [
       "Mutlulukta kederde,",
       "Kaderimiz yazılmış seninle!",
@@ -210,7 +210,7 @@ export const marslarList: Song[] = [
     duration: "3:00",
     durationSec: 180,
     audioUrl: "https://github.com/bedirhuseyinozcan/fenerbahce-app/releases/download/v1.0.0-audio/Sadece.Fenerbahce.-.02.mp3",
-    coverImage: "https://media.fenerbahce.org/getmedia/5c3702c2-d352-45e3-b09e-7341857c50be/stad.jpg",
+    coverImage: "",
     lyrics: [
       "Sadece Fenerbahçe,",
       "Başka sevda yok bu kalpte!",

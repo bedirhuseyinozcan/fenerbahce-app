@@ -15,6 +15,47 @@
     <img src="https://img.shields.io/badge/CI-Biome%20%2B%20TSC%20%2B%20Vitest-10B981?style=for-the-badge" alt="CI Checks" />
   </p>
 
+  <br />
+
+  <img src="store_assets/feature_graphic_tr.png" alt="Fenerbahçe 1907 — Özellik Grafiği" width="100%" />
+
+</div>
+
+---
+
+## 📱 Uygulama Görselleri
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="33%">
+        <img src="store_assets/screenshots_tr/01_ana_sayfa.png" alt="Ana Sayfa ve Canlı Skor" width="240" />
+        <br /><sub><b>Ana Sayfa & Canlı Nabız</b></sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="store_assets/screenshots_tr/02_fikstur.png" alt="Çok Branşlı Fikstür" width="240" />
+        <br /><sub><b>Çok Branşlı Fikstür</b></sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="store_assets/screenshots_tr/03_puan_durumu.png" alt="6 Lig Canlı Puan Durumu" width="240" />
+        <br /><sub><b>6 Lig Canlı Puan Durumu</b></sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" width="33%">
+        <img src="store_assets/screenshots_tr/04_marslar.png" alt="Global Marşlar Oynatıcısı" width="240" />
+        <br /><sub><b>Global Marşlar & Sözler</b></sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="store_assets/screenshots_tr/05_haberler.png" alt="7 Kaynaklı Haber Akışı" width="240" />
+        <br /><sub><b>7 Kaynaklı Haber Akışı</b></sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="store_assets/screenshots_tr/06_koyu_tema.png" alt="Karanlık Tema Deneyimi" width="240" />
+        <br /><sub><b>Premium Karanlık Tema</b></sub>
+      </td>
+    </tr>
+  </table>
 </div>
 
 ---
@@ -149,6 +190,7 @@ fenerbahce-app/
 ├── utils/                      # dateTime (singleton Intl), performance, storage, safeFetch, cloudinary
 ├── worker/                     # Cloudflare Free Tier BFF (Cron + DO + D1 + Push + Tahmin API)
 ├── __tests__/                  # Vitest birim testleri (13 test paketi)
+├── store_assets/               # Konnev Standart mağaza görselleri (TR & EN, 1080×2160 + 1024×500 + 512×512)
 ├── biome.json                  # Biome linter yapılandırması
 ├── .env.example                # Opsiyonel ortam değişkenleri şablonu
 └── .github/workflows/ci.yml    # Lint + Typecheck + Test + Worker CI hattı
@@ -186,5 +228,13 @@ npx eas update --channel preview
 
 ---
 
+## ⚖️ Yasal Bilgilendirme & Marka Reddi (Unofficial Fan Project)
+
+> **TR:** Bu proje, **Fenerbahçe Spor Kulübü'nün resmi uygulaması değildir**; kulüp ile herhangi bir resmi bağı, ortaklığı veya sponsorluğu bulunmamaktadır. Tamamen **kişisel kullanım, yazılım geliştirme portfolyosu ve eğitim** amaçlı geliştirilmiştir; **reklam, ücretli abonelik veya ticari gelir amacı taşımaz**. "Fenerbahçe" adı, armaları, takım adları ve diğer tüm tescilli markalar ilgili hak sahiplerine aittir. Maç, puan durumu ve haber verileri kamuya açık üçüncü taraf spor kaynaklarından anlık olarak okunur. Hak sahiplerinin talebi halinde ilgili herhangi bir içerik derhal kaldırılır.
+>
+> **EN:** *This is an **unofficial, independent, non-commercial fan-made portfolio project**. It is not affiliated with, endorsed by, or sponsored by Fenerbahçe Spor Kulübü. Zero monetization, zero ads. All trademarks, club names, and crests belong to their respective owners. All live sports data is aggregated from publicly accessible endpoints for personal and educational demonstration.*
+
+---
+
 ## 📄 Lisans
-Bu proje [MIT Lisansı](LICENSE) altında lisanslanmıştır.
+Bu projenin kaynak kodu [MIT Lisansı](LICENSE) altında lisanslanmıştır. Üçüncü taraf markalar ve medya içerikleri bu lisansın kapsamı dışındadır ve ilgili hak sahiplerine aittir.

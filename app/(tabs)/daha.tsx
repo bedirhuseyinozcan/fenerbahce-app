@@ -392,7 +392,7 @@ export default function DahaFazlaScreen() {
 
       <View style={styles.footerContainer}>
         <Text style={[styles.footerText, { color: theme.secondaryText }]}>
-          Fenerbahçe Mobil v1.1.0 (Expo SDK 57)
+          Fenerbahçe 1907 • v1.1.0 (Expo SDK 57)
         </Text>
         <Text
           style={[
@@ -400,7 +400,17 @@ export default function DahaFazlaScreen() {
             { color: theme.secondaryText, marginTop: 2 },
           ]}
         >
-          Bağımsız Taraftar Portalı • 1907
+          Bağımsız & Ticari Olmayan Taraftar / Portfolyo Projesi
+        </Text>
+        <Text
+          style={[
+            styles.disclaimerText,
+            { color: theme.secondaryText },
+          ]}
+        >
+          Bu uygulama Fenerbahçe Spor Kulübü&apos;nün resmi uygulaması değildir;
+          ticari amaç veya gelir hedefi gütmez. Tüm marka, isim ve armalar
+          ilgili hak sahiplerine aittir.
         </Text>
       </View>
     </ScrollView>
@@ -555,5 +565,13 @@ const styles = StyleSheet.create({
   },
   footerText: {
     fontSize: 11,
+  },
+  disclaimerText: {
+    fontSize: 10,
+    textAlign: "center",
+    lineHeight: 15,
+    marginTop: 8,
+    paddingHorizontal: 14,
+    opacity: 0.78,
   },
 });

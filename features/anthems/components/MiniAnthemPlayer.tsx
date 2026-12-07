@@ -115,7 +115,13 @@ export const MiniAnthemPlayer = memo(function MiniAnthemPlayer() {
             activeOpacity={0.85}
           >
             <Image
-              source={{ uri: currentTrack.coverImage }}
+              source={
+                currentTrack.coverImage
+                  ? { uri: currentTrack.coverImage }
+                  : require("@/assets/images/icon.png")
+              }
+              placeholder={require("@/assets/images/icon.png")}
+              placeholderContentFit="cover"
               style={[styles.cover, { borderColor: brand.yellow }]}
               contentFit="cover"
               cachePolicy="memory-disk"

@@ -187,7 +187,13 @@ export const AnthemHeroPlayer = memo(function AnthemHeroPlayer({
     >
       <View style={styles.heroRow}>
         <Image
-          source={{ uri: currentTrack.coverImage }}
+          source={
+            currentTrack.coverImage
+              ? { uri: currentTrack.coverImage }
+              : require("@/assets/images/icon.png")
+          }
+          placeholder={require("@/assets/images/icon.png")}
+          placeholderContentFit="cover"
           style={[styles.albumArt, { borderColor: brand.yellow }]}
           contentFit="cover"
           cachePolicy="memory-disk"
