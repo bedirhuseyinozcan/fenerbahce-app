@@ -1,5 +1,6 @@
 import "@/utils/installStorage";
 
+import { AnimatedSplashOverlay } from "@/components/ui/AnimatedSplashOverlay";
 import { AnthemPlayerProvider } from "@/context/AnthemPlayerContext";
 import { AppThemeProvider, useAppTheme } from "@/context/ThemeContext";
 import { MiniAnthemPlayer } from "@/features/anthems/components/MiniAnthemPlayer";
@@ -32,7 +33,7 @@ import {
 } from "expo-router/react-navigation";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { InteractionManager, Platform, View } from "react-native";
 import "react-native-reanimated";
 
@@ -70,6 +71,13 @@ export default function RootLayout() {
     };
   }, []);
 
+  const [showAnimatedSplash, setShowAnimatedSplash] = useState(
+    () => Platform.OS !== "web",
+  );
+  const handleSplashFinish = useCallback(() => {
+    setShowAnimatedSplash(false);
+  }, []);
+
   if (!loaded) {
     return null;
   }
@@ -78,7 +86,12 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <AppThemeProvider>
         <AnthemPlayerProvider>
-          <RootLayoutNav />
+          <View style={{ flex: 1 }}>
+            <RootLayoutNav />
+            {showAnimatedSplash ? (
+              <AnimatedSplashOverlay onFinish={handleSplashFinish} />
+            ) : null}
+          </View>
         </AnthemPlayerProvider>
       </AppThemeProvider>
     </QueryClientProvider>
