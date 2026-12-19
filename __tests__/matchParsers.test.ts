@@ -131,6 +131,22 @@ describe("parseAndTranslateEspnEvent", () => {
       team: "away",
       detail: "Gol İptal Edildi",
     });
+
+    expect(
+      parseAndTranslateEspnEvent(
+        {
+          type: { text: "VAR - Goal Disallowed" },
+          team: { id: "999" },
+          text: "VAR Decision: No Goal Galatasaray.",
+        },
+        homeComp,
+        awayComp,
+      ),
+    ).toMatchObject({
+      type: "var",
+      team: "away",
+      detail: "Gol İptal Edildi",
+    });
   });
 });
 

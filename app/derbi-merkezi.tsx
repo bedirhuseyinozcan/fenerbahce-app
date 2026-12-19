@@ -1,7 +1,7 @@
 import CloudinaryImage from "@/components/CloudinaryImage";
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
-import { useFixturesQuery } from "@/hooks/useSportsQueries";
+import { useFixturesQuery, useStandingsQuery } from "@/hooks/useSportsQueries";
 import { resolveMatchStatus } from "@/services/fixtureService";
 import { triggerSelectionHaptic } from "@/utils/haptics";
 import { LinearGradient } from "expo-linear-gradient";
@@ -33,7 +33,7 @@ const RIVAL_RECORDS: RivalRecord[] = [
   {
     key: "gs",
     name: "Galatasaray",
-    logo: "https://res.cloudinary.com/z1hvtpqh/image/upload/v1789046288/gs.png",
+    logo: "",
     totalMatches: 401,
     fbWins: 149,
     draws: 122,
@@ -47,7 +47,7 @@ const RIVAL_RECORDS: RivalRecord[] = [
   {
     key: "bjk",
     name: "Beşiktaş",
-    logo: "https://res.cloudinary.com/z1hvtpqh/image/upload/v1789046288/bjk.png",
+    logo: "",
     totalMatches: 360,
     fbWins: 135,
     draws: 97,
@@ -61,7 +61,7 @@ const RIVAL_RECORDS: RivalRecord[] = [
   {
     key: "ts",
     name: "Trabzonspor",
-    logo: "https://res.cloudinary.com/z1hvtpqh/image/upload/v1789046288/ts.png",
+    logo: "",
     totalMatches: 136,
     fbWins: 54,
     draws: 38,
@@ -80,11 +80,30 @@ export default function DerbiMerkeziScreen() {
 
   const [selectedRival, setSelectedRival] = useState<"gs" | "bjk" | "ts">("gs");
   const { data: fixtures = [] } = useFixturesQuery();
+  const { data: standings = [] } = useStandingsQuery("superlig");
 
   const currentRival = useMemo(
     () => RIVAL_RECORDS.find((r) => r.key === selectedRival) || RIVAL_RECORDS[0],
     [selectedRival],
   );
+
+  const rivalLogo = useMemo(() => {
+    const rivalKey = currentRival.name.toLocaleLowerCase("tr-TR").slice(0, 6);
+    const standingMatch = standings.find((s) =>
+      s.teamName.toLocaleLowerCase("tr-TR").includes(rivalKey),
+    );
+    if (standingMatch?.badge) return standingMatch.badge;
+
+    for (const m of fixtures) {
+      if (m.homeTeam.toLocaleLowerCase("tr-TR").includes(rivalKey) && m.homeLogo) {
+        return m.homeLogo;
+      }
+      if (m.awayTeam.toLocaleLowerCase("tr-TR").includes(rivalKey) && m.awayLogo) {
+        return m.awayLogo;
+      }
+    }
+    return currentRival.logo;
+  }, [currentRival, fixtures, standings]);
 
   const recentForm = useMemo(() => {
     const finished = fixtures
@@ -203,7 +222,7 @@ export default function DerbiMerkeziScreen() {
 
           <View style={styles.teamCol}>
             <CloudinaryImage
-              publicId={currentRival.logo}
+              publicId={rivalLogo}
               style={styles.teamLogo}
               contentFit="contain"
             />

@@ -31,3 +31,31 @@ CREATE TABLE IF NOT EXISTS predictions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_predictions_room ON predictions(room_code, match_id);
+
+CREATE TABLE IF NOT EXISTS device_auth (
+  device_id TEXT PRIMARY KEY,
+  secret_hash TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS push_delivery_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  match_id TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  expo_sent INTEGER NOT NULL DEFAULT 0,
+  expo_ok INTEGER NOT NULL DEFAULT 0,
+  expo_err INTEGER NOT NULL DEFAULT 0,
+  ntfy_sent INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_push_delivery_created ON push_delivery_log(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS match_schedule_cache (
+  match_id TEXT PRIMARY KEY,
+  branch TEXT NOT NULL,
+  kickoff_ms INTEGER NOT NULL,
+  state TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);

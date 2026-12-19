@@ -81,13 +81,27 @@ export function setJson<T>(key: string, value: T): void {
 }
 
 export function setJsonDeferred<T>(key: string, value: T): void {
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(value);
+  } catch {
+    return;
+  }
+
+  memoryStore.set(key, serialized);
+
   const prevCancel = deferredWriteCancels.get(key);
   if (prevCancel) {
     prevCancel();
   }
   const cancel = scheduleIdleWork(() => {
     deferredWriteCancels.delete(key);
-    setJson(key, value);
+    const ls = getNativeWebLocalStorage();
+    if (ls) {
+      try {
+        ls.setItem(key, serialized);
+      } catch {}
+    }
   }, 48);
   deferredWriteCancels.set(key, cancel);
 }

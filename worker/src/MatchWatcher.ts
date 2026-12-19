@@ -9,6 +9,33 @@ import type {
   WatchTargetMeta,
 } from "./types";
 
+function getEuroLeagueSeasonCode(now = new Date()): string {
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1;
+  return `E${month >= 8 ? year : year - 1}`;
+}
+
+async function fetchJsonFresh(url: string): Promise<any | null> {
+  const candidates = url.includes("://site.api.espn.com/")
+    ? [url, url.replace("://site.api.espn.com/", "://site.web.api.espn.com/")]
+    : [url];
+
+  for (const target of candidates) {
+    try {
+      const res = await fetch(target, {
+        headers: {
+          "User-Agent": "Fenerbahce1907App/1.1",
+          "Cache-Control": "no-cache",
+        },
+      });
+      if (res.ok) {
+        return await res.json().catch(() => null);
+      }
+    } catch {}
+  }
+  return null;
+}
+
 export class MatchWatcher extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -29,11 +56,19 @@ export class MatchWatcher extends DurableObject<Env> {
   }
 
   async watchMatch(meta: WatchTargetMeta): Promise<void> {
+    const existing = this.getStateRow();
+    const enrichedMeta: WatchTargetMeta = {
+      ...existing?.meta,
+      ...meta,
+      watchedSinceMs:
+        existing?.meta?.watchedSinceMs ?? meta.watchedSinceMs ?? Date.now(),
+    };
+
     this.ctx.storage.sql.exec(
       `INSERT INTO watcher_state (id, meta_json, updated_at)
        VALUES (1, ?, ?)
        ON CONFLICT(id) DO UPDATE SET meta_json = excluded.meta_json, updated_at = excluded.updated_at`,
-      JSON.stringify(meta),
+      JSON.stringify(enrichedMeta),
       new Date().toISOString(),
     );
 
@@ -91,11 +126,11 @@ export class MatchWatcher extends DurableObject<Env> {
     meta: WatchTargetMeta,
   ): Promise<FootballSnapshot | null> {
     const slug = meta.leagueSlug || "tur.1";
-    const res = await fetch(
-      `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/summary?event=${meta.matchId}`,
+    const cacheBust = Math.floor(Date.now() / 10_000);
+    const data = await fetchJsonFresh(
+      `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/summary?event=${meta.matchId}&_t=${cacheBust}`,
     );
-    if (!res.ok) return null;
-    const data: any = await res.json();
+    if (!data) return null;
     const comp = data.header?.competitions?.[0];
     if (!comp) return null;
 
@@ -110,6 +145,7 @@ export class MatchWatcher extends DurableObject<Env> {
     const keyEvents = Array.isArray(data.keyEvents) ? data.keyEvents : [];
     const redCardIds: string[] = [];
     let latestGoalScorer: string | undefined;
+    let latestGoalEventId: string | undefined;
 
     for (const k of keyEvents) {
       const typeText = String(k.type?.text || "").toLowerCase();
@@ -118,20 +154,23 @@ export class MatchWatcher extends DurableObject<Env> {
           String(k.id || k.clock?.displayValue || redCardIds.length),
         );
       }
-      if (typeText.includes("goal")) {
+      if (typeText.includes("goal") && !typeText.includes("var")) {
         const p = k.participants?.[0];
         const scorer =
           (typeof p?.athlete === "string"
             ? p.athlete
             : p?.athlete?.displayName) || p?.displayName;
         if (scorer) latestGoalScorer = scorer;
+        latestGoalEventId = String(
+          k.id || k.clock?.displayValue || latestGoalEventId || "",
+        );
       }
     }
 
     return {
       matchId: meta.matchId,
-      homeTeam: home.team?.displayName || "Ev Sahibi",
-      awayTeam: away.team?.displayName || "Deplasman",
+      homeTeam: home.team?.displayName || meta.homeTeam || "Ev Sahibi",
+      awayTeam: away.team?.displayName || meta.awayTeam || "Deplasman",
       state,
       homeScore:
         parseInt(String(home.score?.displayValue ?? home.score ?? "0"), 10) ||
@@ -143,26 +182,29 @@ export class MatchWatcher extends DurableObject<Env> {
       shortDetail: comp.status?.type?.shortDetail || "",
       redCardIds,
       latestGoalScorer,
+      latestGoalEventId,
     };
   }
 
   private async fetchEuroLeagueSnapshot(
     meta: WatchTargetMeta,
   ): Promise<EuroLeagueSnapshot | null> {
-    const seasonCode = meta.seasonCode || "E2026";
+    const seasonCode = meta.seasonCode || getEuroLeagueSeasonCode();
     const gameCode = parseInt(meta.matchId.replace("el-", ""), 10);
-    const [gamesRes, headerRes] = await Promise.all([
-      fetch(
-        `https://api-live.euroleague.net/v2/competitions/E/seasons/${seasonCode}/games`,
-      ).catch(() => null),
-      fetch(
-        `https://live.euroleague.net/api/Header?gamecode=${gameCode}&seasoncode=${seasonCode}`,
-      ).catch(() => null),
-    ]);
+    const cacheBust = Math.floor(Date.now() / 10_000);
 
-    const gamesJson: any = gamesRes?.ok ? await gamesRes.json().catch(() => null) : null;
-    const header: any = headerRes?.ok ? await headerRes.json().catch(() => null) : null;
-    const game = gamesJson?.data?.find((g: any) => g.gameCode === gameCode);
+    const header = await fetchJsonFresh(
+      `https://live.euroleague.net/api/Header?gamecode=${gameCode}&seasoncode=${seasonCode}&_t=${cacheBust}`,
+    );
+
+    let game: any = null;
+    if (!header || !meta.homeTeam || !meta.awayTeam) {
+      const gamesJson = await fetchJsonFresh(
+        `https://api-live.euroleague.net/v2/competitions/E/seasons/${seasonCode}/games`,
+      );
+      game = gamesJson?.data?.find((g: any) => g.gameCode === gameCode) || null;
+    }
+
     if (!game && !header) return null;
 
     const gameState = String(game?.gameStatus || game?.status || "").toLowerCase();
@@ -170,45 +212,66 @@ export class MatchWatcher extends DurableObject<Env> {
       Boolean(header?.Live) ||
       gameState === "live" ||
       gameState === "playing" ||
-      (!game?.played &&
-        ((game?.local?.score ?? 0) > 0 || (game?.road?.score ?? 0) > 0));
+      (game &&
+        !game.played &&
+        ((game.local?.score ?? 0) > 0 || (game.road?.score ?? 0) > 0));
     const isPost =
       !isLive &&
       Boolean(
         game?.played ||
-          (header?.ScoreA &&
-            header?.ScoreB &&
+          (header?.ScoreA !== undefined &&
+            header?.ScoreA !== "" &&
+            header?.ScoreB !== undefined &&
+            header?.ScoreB !== "" &&
             String(header?.GameTime || "").startsWith("40")),
       );
     const state: "pre" | "in" | "post" = isLive ? "in" : isPost ? "post" : "pre";
 
+    const rawQ = parseInt(String(header?.Quarter ?? "0"), 10) || 0;
+    const rem = String(header?.RemainingPartialTime || "").trim();
     const lp = game?.local?.partials || {};
     const rp = game?.road?.partials || {};
     let completedQuarters = 0;
     let lastQuarterScore: string | undefined;
 
     for (const q of [1, 2, 3, 4]) {
-      const lh = lp[`partials${q}`] || header?.[`ScoreQuarter${q}A`] || 0;
-      const ra = rp[`partials${q}`] || header?.[`ScoreQuarter${q}B`] || 0;
-      if (lh > 0 || ra > 0) {
+      const isQuarterFinished =
+        isPost ||
+        rawQ > q ||
+        (rawQ === q && (rem === "00:00" || rem === "0:00"));
+      if (!isQuarterFinished) continue;
+
+      const lh = Number(header?.[`ScoreQuarter${q}A`] ?? lp[`partials${q}`] ?? 0);
+      const ra = Number(header?.[`ScoreQuarter${q}B`] ?? rp[`partials${q}`] ?? 0);
+      if (lh > 0 || ra > 0 || isPost || rawQ > q) {
         completedQuarters = q;
         lastQuarterScore = `${q}.Ç: ${lh}-${ra}`;
       }
     }
 
     const isLocalFb =
-      game?.local?.club?.code === "ULK" || header?.CodeTeamA === "ULK";
+      game?.local?.club?.code === "ULK" ||
+      header?.CodeTeamA === "ULK" ||
+      (meta.homeTeam || "").toLowerCase().includes("fenerbah");
     const isRoadFb =
-      game?.road?.club?.code === "ULK" || header?.CodeTeamB === "ULK";
+      game?.road?.club?.code === "ULK" ||
+      header?.CodeTeamB === "ULK" ||
+      (meta.awayTeam || "").toLowerCase().includes("fenerbah");
 
     return {
       matchId: meta.matchId,
       homeTeam: isLocalFb
         ? "Fenerbahçe Beko"
-        : game?.local?.club?.name || header?.TeamA || "Ev Sahibi",
+        : game?.local?.club?.name ||
+          header?.TeamA ||
+          meta.homeTeam ||
+          "Ev Sahibi",
       awayTeam: isRoadFb
         ? "Fenerbahçe Beko"
-        : game?.road?.club?.name || header?.TeamB || "Deplasman",
+        : game?.road?.club?.name ||
+          header?.TeamB ||
+          meta.awayTeam ||
+          "Deplasman",
       state,
       homeScore: Number(
         header?.ScoreA !== undefined && header?.ScoreA !== ""
@@ -222,6 +285,7 @@ export class MatchWatcher extends DurableObject<Env> {
       ),
       completedQuarters,
       lastQuarterScore,
+      currentQuarter: rawQ || undefined,
     };
   }
 
@@ -230,7 +294,7 @@ export class MatchWatcher extends DurableObject<Env> {
     if (!stateRow) return;
 
     const { meta, snapshot: prevSnapshot } = stateRow;
-    let nextState: "pre" | "in" | "post" = "pre";
+    let nextState: "pre" | "in" | "post" = prevSnapshot?.state || "pre";
     let events: DiffNotificationEvent[] = [];
 
     if (meta.branch === "Futbol") {
@@ -255,9 +319,26 @@ export class MatchWatcher extends DurableObject<Env> {
       }
     }
 
+    try {
+      await this.env.DB.prepare(
+        `INSERT INTO match_schedule_cache (match_id, branch, kickoff_ms, state, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(match_id) DO UPDATE SET
+           state = excluded.state,
+           updated_at = excluded.updated_at`,
+      )
+        .bind(
+          meta.matchId,
+          meta.branch,
+          meta.kickoffMs || 0,
+          nextState,
+          new Date().toISOString(),
+        )
+        .run();
+    } catch {}
+
     for (const evt of events) {
       if (this.hasSentEvent(evt.eventKey)) continue;
-      this.markEventSent(evt);
 
       await this.env.DB.prepare(
         `INSERT OR IGNORE INTO match_events_log (event_key, match_id, branch, event_type, title, message, created_at)
@@ -275,11 +356,18 @@ export class MatchWatcher extends DurableObject<Env> {
         .run();
 
       await broadcastEventToSubscribers(this.env, evt);
+      this.markEventSent(evt);
     }
 
     if (nextState !== "post") {
-      const delayMs = nextState === "in" ? 15_000 : 60_000;
-      await this.ctx.storage.setAlarm(Date.now() + delayMs);
+      const watchedSince = meta.watchedSinceMs || Date.now();
+      const elapsedMs = Date.now() - watchedSince;
+      const stalePre = nextState !== "in" && elapsedMs > 5 * 60 * 60 * 1000;
+      const staleLive = elapsedMs > 8 * 60 * 60 * 1000;
+      if (!stalePre && !staleLive) {
+        const delayMs = nextState === "in" ? 15_000 : 60_000;
+        await this.ctx.storage.setAlarm(Date.now() + delayMs);
+      }
     }
   }
 }

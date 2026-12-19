@@ -117,6 +117,14 @@ export function parseAndTranslateEspnEvent(
     return { type, team, player, detail: "Kırmızı Kart!" };
   }
 
+  if (type === "var") {
+    const player = "VAR İncelemesi";
+    const detail = text.toLowerCase().includes("no goal")
+      ? "Gol İptal Edildi"
+      : "Gol Onaylandı";
+    return { type, team, player, detail };
+  }
+
   if (
     typeText.includes("penalty - scored") ||
     (typeText.includes("goal") && text.includes("converts the penalty")) ||
@@ -183,14 +191,6 @@ export function parseAndTranslateEspnEvent(
     if (assister) detail += ` • Asist: ${assister}`;
 
     return { type: "goal", team, player, detail, assister };
-  }
-
-  if (type === "var") {
-    const player = "VAR İncelemesi";
-    const detail = text.toLowerCase().includes("no goal")
-      ? "Gol İptal Edildi"
-      : "Gol Onaylandı";
-    return { type, team, player, detail };
   }
 
   return null;

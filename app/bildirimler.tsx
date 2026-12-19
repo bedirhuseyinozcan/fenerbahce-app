@@ -13,11 +13,12 @@ import {
   getNotificationPrefs,
   registerDeviceWithWorker,
   saveNotificationPrefs,
+  sendWorkerTestPush,
 } from "@/services/notificationPrefs";
 import {
   getNotificationPermissionStatus,
   type PermissionState,
-  registerExpoPushTokenAsync,
+  registerExpoPushTokenDetailedAsync,
   requestNotificationPermission,
   sendInstantLocalTestNotification,
   syncUpcomingMatchReminders,
@@ -53,10 +54,22 @@ export default function BildirimlerScreen() {
   const [localStatusMsg, setLocalStatusMsg] = useState("");
   const [ntfyStatusMsg, setNtfyStatusMsg] = useState("");
   const [workerStatusMsg, setWorkerStatusMsg] = useState("");
+  const [pushTokenStatus, setPushTokenStatus] = useState("");
   const [busyWorker, setBusyWorker] = useState(false);
 
   useEffect(() => {
-    getNotificationPermissionStatus().then(setPermStatus);
+    getNotificationPermissionStatus().then((perm) => {
+      setPermStatus(perm);
+      if (perm === "granted") {
+        registerExpoPushTokenDetailedAsync().then((res) => {
+          setPushTokenStatus(
+            res.token
+              ? `✅ Expo Push Token hazır (${res.token.slice(0, 22)}...)`
+              : `⚠️ Token alınamadı: ${res.error || "Bilinmiyor"}`,
+          );
+        });
+      }
+    });
   }, []);
 
   const updatePrefs = (patch: Partial<NotificationPreferences>) => {
@@ -131,8 +144,29 @@ export default function BildirimlerScreen() {
     triggerLightHaptic();
     setBusyWorker(true);
     setWorkerStatusMsg("Cihaz kaydediliyor...");
-    const token = await registerExpoPushTokenAsync();
-    const res = await registerDeviceWithWorker(prefs, token);
+    const perm = await requestNotificationPermission();
+    setPermStatus(perm);
+    const tokenRes = await registerExpoPushTokenDetailedAsync();
+    setPushTokenStatus(
+      tokenRes.token
+        ? `✅ Expo Push Token hazır (${tokenRes.token.slice(0, 22)}...)`
+        : `⚠️ Token alınamadı: ${tokenRes.error || "Bilinmiyor"}`,
+    );
+    const res = await registerDeviceWithWorker(
+      prefs,
+      tokenRes.token,
+      tokenRes.error,
+    );
+    if (res.ok) triggerSuccessHaptic();
+    setWorkerStatusMsg(res.message);
+    setBusyWorker(false);
+  };
+
+  const handleWorkerTestPush = async () => {
+    triggerLightHaptic();
+    setBusyWorker(true);
+    setWorkerStatusMsg("Worker üzerinden telefona test push gönderiliyor...");
+    const res = await sendWorkerTestPush(prefs.workerBaseUrl);
     if (res.ok) triggerSuccessHaptic();
     setWorkerStatusMsg(res.message);
     setBusyWorker(false);
@@ -455,6 +489,28 @@ export default function BildirimlerScreen() {
             </Text>
           </TouchableOpacity>
         </View>
+        <TouchableOpacity
+          disabled={busyWorker}
+          onPress={handleWorkerTestPush}
+          style={[
+            styles.primaryBtn,
+            {
+              backgroundColor: theme.badgeBg,
+              marginTop: 8,
+              borderWidth: 1,
+              borderColor: theme.border,
+            },
+          ]}
+        >
+          <Text style={[styles.primaryBtnText, { color: theme.badgeText }]}>
+            🚀 Canlı Push Testi (Worker → Telefon)
+          </Text>
+        </TouchableOpacity>
+        {pushTokenStatus ? (
+          <Text style={[styles.statusMsg, { color: theme.secondaryText }]}>
+            {pushTokenStatus}
+          </Text>
+        ) : null}
         {workerStatusMsg ? (
           <Text style={[styles.statusMsg, { color: theme.text }]}>
             {workerStatusMsg}

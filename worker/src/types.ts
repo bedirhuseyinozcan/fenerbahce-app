@@ -44,6 +44,18 @@ export interface WatchTargetMeta {
   branch: "Futbol" | "Basketbol";
   leagueSlug?: string;
   seasonCode?: string;
+  homeTeam?: string;
+  awayTeam?: string;
+  kickoffMs?: number;
+  watchedSinceMs?: number;
+}
+
+export interface ExpoPushDispatchSummary {
+  attempted: number;
+  ok: number;
+  failed: number;
+  errors: string[];
+  unregisteredTokens: string[];
 }
 
 export interface PredictionRecord {

@@ -9,7 +9,7 @@ import {
   fenerbahceHistoryEvents,
   getTodayHistoricalEvent,
 } from "@/data/historyData";
-import { parseRssXml } from "@/services/newsService";
+import { decodeHtmlEntities, parseRssXml } from "@/services/newsService";
 
 describe("newsService parseRssXml", () => {
   it("parses CDATA, numeric HTML entities, images, and filters Fenerbahçe items when required", () => {
@@ -82,6 +82,12 @@ describe("newsService parseRssXml", () => {
     expect(limited).toHaveLength(2);
     expect(limited[0].title).toBe("Fenerbahçe Haber 1");
     expect(limited[1].title).toBe("Fenerbahçe Haber 2");
+  });
+
+  it("ignores out-of-range numeric HTML entities without throwing RangeError", () => {
+    expect(decodeHtmlEntities("Fenerbahçe &#99999999; &#xFFFFFFF; Haber")).toBe(
+      "Fenerbahçe Haber",
+    );
   });
 });
 

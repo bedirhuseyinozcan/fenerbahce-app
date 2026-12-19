@@ -16,7 +16,7 @@ import {
 import {
   getNotificationPermissionStatus,
   initializeNotifications,
-  registerExpoPushTokenAsync,
+  registerExpoPushTokenDetailedAsync,
   requestNotificationPermission,
   subscribeToNotificationResponses,
   syncUpcomingMatchReminders,
@@ -134,9 +134,15 @@ function AutoNotificationSync() {
             }
             if (perm === "granted") {
               await syncUpcomingMatchReminders(matches, prefs);
-              const token = await registerExpoPushTokenAsync();
-              await registerDeviceWithWorker(prefs, token);
-              markAutoNotificationSyncDone();
+              const tokenRes = await registerExpoPushTokenDetailedAsync();
+              const regRes = await registerDeviceWithWorker(
+                prefs,
+                tokenRes.token,
+                tokenRes.error,
+              );
+              if (regRes.ok && tokenRes.token) {
+                markAutoNotificationSyncDone();
+              }
             }
           } catch {}
         })();

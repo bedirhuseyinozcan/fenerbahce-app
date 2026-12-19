@@ -281,6 +281,8 @@ export interface TsdbResponseDto {
 export interface WorkerPredictionRowDto {
   room_code?: string;
   device_id?: string;
+  member_id?: string;
+  is_me?: boolean;
   nickname?: string;
   match_id?: string;
   home_score?: number;

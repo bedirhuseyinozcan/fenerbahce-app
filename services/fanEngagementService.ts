@@ -5,7 +5,16 @@ import { Linking } from "react-native";
 
 const PREDICTIONS_KEY = "fb_fan_predictions_v1";
 const NTFY_TOPIC_KEY = "fb_ntfy_topic_v1";
-const DEFAULT_NTFY_TOPIC = "fenerbahce-canli-1907";
+const LEGACY_SHARED_NTFY_TOPIC = "fenerbahce-canli-1907";
+
+function createPrivateTopicFallback(): string {
+  const chars = "abcdefghjkmnpqrstuvwxyz23456789";
+  let suffix = "";
+  for (let i = 0; i < 12; i++) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `fb-1907-${suffix}`;
+}
 
 export function getSavedPredictions(): Record<string, PredictionData> {
   return getJson<Record<string, PredictionData>>(PREDICTIONS_KEY) || {};
@@ -99,12 +108,22 @@ export function calculatePredictionStats(matches: MatchData[]): {
 }
 
 export function getNtfyTopic(): string {
-  return getString(NTFY_TOPIC_KEY) || DEFAULT_NTFY_TOPIC;
+  const stored = getString(NTFY_TOPIC_KEY);
+  if (stored && stored !== LEGACY_SHARED_NTFY_TOPIC) {
+    return stored;
+  }
+  const generated = createPrivateTopicFallback();
+  setString(NTFY_TOPIC_KEY, generated);
+  return generated;
 }
 
 export function setNtfyTopic(topic: string): void {
   const cleaned = topic.trim().replace(/[^a-zA-Z0-9_-]/g, "");
-  setString(NTFY_TOPIC_KEY, cleaned || DEFAULT_NTFY_TOPIC);
+  if (!cleaned || cleaned === LEGACY_SHARED_NTFY_TOPIC) {
+    setString(NTFY_TOPIC_KEY, createPrivateTopicFallback());
+    return;
+  }
+  setString(NTFY_TOPIC_KEY, cleaned);
 }
 
 export async function sendTestNtfyNotification(

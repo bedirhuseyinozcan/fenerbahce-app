@@ -71,7 +71,12 @@ export const LiveNowTicker = memo(function LiveNowTicker({
             <View style={styles.scoreRow}>
               <View style={styles.teamSide}>
                 <CloudinaryImage
-                  publicId={m.homeLogo || "fener.png"}
+                  publicId={
+                    m.homeLogo ||
+                    (m.homeTeam.toLowerCase().includes("fenerbah")
+                      ? "fener.png"
+                      : "")
+                  }
                   style={styles.miniLogo}
                   contentFit="contain"
                 />
@@ -99,7 +104,12 @@ export const LiveNowTicker = memo(function LiveNowTicker({
                   {m.awayTeam}
                 </Text>
                 <CloudinaryImage
-                  publicId={m.awayLogo || "fener.png"}
+                  publicId={
+                    m.awayLogo ||
+                    (m.awayTeam.toLowerCase().includes("fenerbah")
+                      ? "fener.png"
+                      : "")
+                  }
                   style={styles.miniLogo}
                   contentFit="contain"
                 />

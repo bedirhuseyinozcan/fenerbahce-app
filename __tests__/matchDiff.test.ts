@@ -66,6 +66,7 @@ describe("worker/src/matchDiff", () => {
       awayScore: 0,
     };
     expect(diffFootballSnapshot(ht, ft)).toMatchObject([
+      { eventKey: "1001-goal-2-0", type: "goal" },
       { eventKey: "1001-ft", type: "fulltime" },
     ]);
   });
@@ -110,5 +111,51 @@ describe("worker/src/matchDiff", () => {
     expect(diffEuroLeagueSnapshot(q1, ft)).toMatchObject([
       { eventKey: "el-42-ft", type: "fulltime" },
     ]);
+  });
+
+  it("emits goal on in->post transition, avoids repeating stale scorer, and avoids duplicate Q4 on post", () => {
+    const live: FootballSnapshot = {
+      matchId: "2002",
+      homeTeam: "Fenerbahçe",
+      awayTeam: "Beşiktaş",
+      state: "in",
+      homeScore: 1,
+      awayScore: 1,
+      clock: "90'+4'",
+      latestGoalScorer: "Eski Golcü",
+      latestGoalEventId: "evt-10",
+    };
+
+    const postWithLastMinuteGoal: FootballSnapshot = {
+      ...live,
+      state: "post",
+      homeScore: 2,
+      clock: "90'+5'",
+      latestGoalScorer: "Eski Golcü",
+      latestGoalEventId: "evt-10",
+    };
+
+    const events = diffFootballSnapshot(live, postWithLastMinuteGoal);
+    expect(events.map((e) => e.type)).toEqual(["goal", "fulltime"]);
+    expect(events[0].title).toBe("GOOOL! Skor Değişti!");
+
+    const elQ3: EuroLeagueSnapshot = {
+      matchId: "el-99",
+      homeTeam: "Fenerbahçe Beko",
+      awayTeam: "Real Madrid",
+      state: "in",
+      homeScore: 65,
+      awayScore: 60,
+      completedQuarters: 3,
+    };
+    const elPost: EuroLeagueSnapshot = {
+      ...elQ3,
+      state: "post",
+      homeScore: 84,
+      awayScore: 78,
+      completedQuarters: 4,
+    };
+    const elEvents = diffEuroLeagueSnapshot(elQ3, elPost);
+    expect(elEvents.map((e) => e.type)).toEqual(["fulltime"]);
   });
 });

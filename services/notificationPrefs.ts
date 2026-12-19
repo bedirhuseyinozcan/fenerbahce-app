@@ -10,10 +10,12 @@ import { getJson, getString, setJson, setString } from "@/utils/storage";
 
 const PREFS_KEY = "fb_notification_prefs_v1";
 const DEVICE_ID_KEY = "fb_device_id_v1";
+const DEVICE_SECRET_KEY = "fb_device_secret_v1";
 const MATCH_REMINDERS_KEY = "fb_match_reminders_v1";
 const NOTIF_PROMPTED_KEY = "fb_notif_prompted_v1";
 const AUTO_SYNC_TS_KEY = "fb_auto_notif_sync_ts_v1";
 const DEFAULT_AUTO_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const WORKER_FETCH_TIMEOUT_MS = 7000;
 
 export const DEFAULT_WORKER_URL =
   process.env.EXPO_PUBLIC_WORKER_URL ||
@@ -100,10 +102,23 @@ export function getOrCreateDeviceId(): string {
   return generated;
 }
 
+export function getOrCreateDeviceSecret(): string {
+  const existing = getString(DEVICE_SECRET_KEY);
+  if (existing && existing.length >= 16) return existing;
+  const chars =
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  let secret = "fbs-";
+  for (let i = 0; i < 28; i++) {
+    secret += chars[Math.floor(Math.random() * chars.length)];
+  }
+  setString(DEVICE_SECRET_KEY, secret);
+  return secret;
+}
+
 export function generatePrivateNtfyTopic(): string {
   const chars = "abcdefghjkmnpqrstuvwxyz23456789";
   let suffix = "";
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 12; i++) {
     suffix += chars[Math.floor(Math.random() * chars.length)];
   }
   return `fb-1907-${suffix}`;
@@ -198,6 +213,19 @@ function normalizeWorkerUrl(baseUrl: string): string {
   return baseUrl.trim().replace(/\/+$/, "");
 }
 
+async function fetchWorkerWithTimeout(
+  url: string,
+  init?: RequestInit,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), WORKER_FETCH_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function checkWorkerHealth(
   baseUrl: string,
 ): Promise<{ ok: boolean; message: string }> {
@@ -206,7 +234,7 @@ export async function checkWorkerHealth(
     return { ok: false, message: "Worker URL girilmedi." };
   }
   try {
-    const res = await fetch(`${cleanUrl}/health`);
+    const res = await fetchWorkerWithTimeout(`${cleanUrl}/health`);
     if (!res.ok) {
       return { ok: false, message: `Sunucu HTTP ${res.status} döndü.` };
     }
@@ -227,6 +255,7 @@ export async function checkWorkerHealth(
 export async function registerDeviceWithWorker(
   prefs: NotificationPreferences,
   expoPushToken?: string | null,
+  tokenError?: string,
 ): Promise<{ ok: boolean; message: string }> {
   const cleanUrl = normalizeWorkerUrl(prefs.workerBaseUrl);
   if (!cleanUrl) {
@@ -234,9 +263,12 @@ export async function registerDeviceWithWorker(
   }
 
   try {
-    const res = await fetch(`${cleanUrl}/devices/register`, {
+    const res = await fetchWorkerWithTimeout(`${cleanUrl}/devices/register`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Device-Secret": getOrCreateDeviceSecret(),
+      },
       body: JSON.stringify({
         deviceId: getOrCreateDeviceId(),
         expoPushToken: expoPushToken || null,
@@ -245,19 +277,113 @@ export async function registerDeviceWithWorker(
       }),
     });
 
+    const json = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      error?: string;
+      hasExpoPushToken?: boolean;
+    } | null;
+
     if (!res.ok) {
-      return { ok: false, message: `Kayıt başarısız (HTTP ${res.status}).` };
+      return {
+        ok: false,
+        message: json?.error || `Kayıt başarısız (HTTP ${res.status}).`,
+      };
+    }
+
+    if (!expoPushToken && !json?.hasExpoPushToken) {
+      const reason = tokenError ? ` (${tokenError})` : "";
+      return {
+        ok: true,
+        message: `⚠️ Tercihler ve gizli ntfy kanalı kaydedildi, ancak Expo Push Token alınamadı${reason}.`,
+      };
     }
 
     return {
       ok: true,
-      message: "✅ Cihaz ve bildirim tercihleri Maç Motoruna kaydedildi!",
+      message: "✅ Cihaz, Push Token ve tercihler Maç Motoruna kaydedildi!",
     };
   } catch (err: unknown) {
     const errMessage = err instanceof Error ? err.message : "Ağ hatası";
     return {
       ok: false,
       message: `❌ Kayıt hatası: ${errMessage}`,
+    };
+  }
+}
+
+export async function sendWorkerTestPush(
+  baseUrl: string,
+): Promise<{ ok: boolean; message: string }> {
+  const cleanUrl = normalizeWorkerUrl(baseUrl);
+  if (!cleanUrl) {
+    return { ok: false, message: "Worker URL girilmedi." };
+  }
+
+  try {
+    const res = await fetchWorkerWithTimeout(`${cleanUrl}/devices/test-push`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Device-Secret": getOrCreateDeviceSecret(),
+      },
+      body: JSON.stringify({
+        deviceId: getOrCreateDeviceId(),
+      }),
+    });
+
+    const json = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      error?: string;
+      expo?: {
+        attempted?: number;
+        ok?: number;
+        failed?: number;
+        errors?: string[];
+      };
+      ntfy?: { attempted?: boolean; ok?: boolean };
+    } | null;
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        message: json?.error || `Test başarısız (HTTP ${res.status}).`,
+      };
+    }
+
+    const expoOk = json?.expo?.ok ?? 0;
+    const expoFailed = json?.expo?.failed ?? 0;
+    const expoAttempted = json?.expo?.attempted ?? 0;
+    const expoErr = json?.expo?.errors?.join(", ") || "";
+    const ntfyOk = Boolean(json?.ntfy?.ok);
+
+    if (expoAttempted === 0) {
+      return {
+        ok: ntfyOk,
+        message: ntfyOk
+          ? "⚠️ Sunucuda Expo Push Token yok (sadece ntfy gönderildi). Önce 'Tercihleri Eşitle'ye bas veya APK kullan."
+          : "❌ Sunucuda Expo Push Token kayıtlı değil. Bildirim izni verip 'Tercihleri Eşitle'ye bas.",
+      };
+    }
+
+    if (expoOk > 0) {
+      return {
+        ok: true,
+        message: `✅ Expo Push teslim edildi (${expoOk}/${expoAttempted})${ntfyOk ? " + ntfy OK" : ""}!`,
+      };
+    }
+
+    const fcmHint = expoErr.includes("InvalidCredentials")
+      ? " — EAS Dashboard'da Android FCM v1 Service Account JSON eksik/hatalı!"
+      : "";
+    return {
+      ok: false,
+      message: `❌ Expo Push başarısız (${expoFailed}): ${expoErr || "Bilinmeyen hata"}${fcmHint}`,
+    };
+  } catch (err: unknown) {
+    const errMessage = err instanceof Error ? err.message : "Ağ hatası";
+    return {
+      ok: false,
+      message: `❌ Test hatası: ${errMessage}`,
     };
   }
 }

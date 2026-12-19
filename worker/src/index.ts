@@ -4,7 +4,11 @@ import {
   normalizeNickname,
   normalizeRoomCode,
 } from "./predictions";
-import { sendExpoPushBatch, sendNtfyNotification } from "./push";
+import {
+  isValidExpoPushToken,
+  sendExpoPushBatch,
+  sendNtfyNotification,
+} from "./push";
 import type {
   DeviceRecord,
   Env,
@@ -18,8 +22,12 @@ export { MatchWatcher };
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Headers": "Content-Type, X-Device-Secret, X-Device-Id",
 };
+
+const LEGACY_SHARED_NTFY_TOPIC = "fenerbahce-canli-1907";
+const NTFY_TOPIC_REGEX = /^[a-zA-Z0-9_-]{6,64}$/;
+const DEVICE_ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
 
 function jsonResponse(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -29,6 +37,55 @@ function jsonResponse(data: unknown, status = 200): Response {
       ...CORS_HEADERS,
     },
   });
+}
+
+async function sha256Hex(input: string): Promise<string> {
+  const bytes = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function verifyOrBindDeviceSecret(
+  env: Env,
+  deviceId: string,
+  secret: string | null,
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const trimmedSecret = String(secret || "").trim();
+  if (trimmedSecret.length < 16) {
+    return {
+      ok: false,
+      status: 401,
+      error: "Geçerli X-Device-Secret başlığı gerekli.",
+    };
+  }
+
+  const secretHash = await sha256Hex(trimmedSecret);
+  const existing = await env.DB.prepare(
+    "SELECT secret_hash FROM device_auth WHERE device_id = ?",
+  )
+    .bind(deviceId)
+    .first<{ secret_hash: string }>();
+
+  if (!existing) {
+    await env.DB.prepare(
+      "INSERT INTO device_auth (device_id, secret_hash, updated_at) VALUES (?, ?, ?)",
+    )
+      .bind(deviceId, secretHash, new Date().toISOString())
+      .run();
+    return { ok: true };
+  }
+
+  if (existing.secret_hash !== secretHash) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Cihaz kimlik doğrulaması başarısız.",
+    };
+  }
+
+  return { ok: true };
 }
 
 function getEuroLeagueSeasonCode(now = new Date()): string {
@@ -154,6 +211,13 @@ async function discoverActiveMatches(): Promise<WatchTargetMeta[]> {
             if (!hasFb) continue;
             const state = comp.status?.type?.state;
             const startMs = new Date(comp.date).getTime();
+            const homeTeam =
+              comp.competitors?.find((c: any) => c.homeAway === "home")?.team
+                ?.displayName || "";
+            const awayTeam =
+              comp.competitors?.find((c: any) => c.homeAway === "away")?.team
+                ?.displayName || "";
+
             if (
               state === "in" ||
               (state === "pre" &&
@@ -166,6 +230,9 @@ async function discoverActiveMatches(): Promise<WatchTargetMeta[]> {
                 matchId,
                 branch: "Futbol",
                 leagueSlug: slug,
+                homeTeam,
+                awayTeam,
+                kickoffMs: Number.isNaN(startMs) ? undefined : startMs,
               });
             }
           }
@@ -205,6 +272,9 @@ async function discoverActiveMatches(): Promise<WatchTargetMeta[]> {
             matchId: `el-${g.gameCode}`,
             branch: "Basketbol",
             seasonCode,
+            homeTeam: g.local?.club?.name || undefined,
+            awayTeam: g.road?.club?.name || undefined,
+            kickoffMs: Number.isNaN(startMs) ? undefined : startMs,
           });
         }
       }
@@ -231,30 +301,77 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/live") {
-      const { results } = await env.DB.prepare(
-        "SELECT event_key, match_id, branch, event_type, title, message, created_at FROM match_events_log ORDER BY created_at DESC LIMIT 30",
-      ).all();
-      return jsonResponse({ ok: true, recentEvents: results || [] });
+      const [{ results: recentEvents }, deliveriesRes] = await Promise.all([
+        env.DB.prepare(
+          "SELECT event_key, match_id, branch, event_type, title, message, created_at FROM match_events_log ORDER BY created_at DESC LIMIT 30",
+        ).all(),
+        env.DB.prepare(
+          "SELECT match_id, event_type, expo_sent, expo_ok, expo_err, ntfy_sent, last_error, created_at FROM push_delivery_log ORDER BY created_at DESC LIMIT 15",
+        )
+          .all()
+          .catch(() => ({ results: [] })),
+      ]);
+      return jsonResponse({
+        ok: true,
+        recentEvents: recentEvents || [],
+        recentDeliveries: deliveriesRes?.results || [],
+      });
     }
 
     if (request.method === "POST" && url.pathname === "/devices/register") {
       try {
         const body: any = await request.json();
         const deviceId = String(body?.deviceId || "").trim();
-        if (!deviceId) {
-          return jsonResponse({ ok: false, error: "deviceId required" }, 400);
+        if (!DEVICE_ID_REGEX.test(deviceId)) {
+          return jsonResponse(
+            { ok: false, error: "Geçersiz deviceId formatı." },
+            400,
+          );
         }
-        const expoPushToken = body.expoPushToken
-          ? String(body.expoPushToken)
-          : null;
-        const ntfyTopic = body.ntfyTopic ? String(body.ntfyTopic) : null;
-        const prefsJson = JSON.stringify(body.prefs || {});
+
+        const auth = await verifyOrBindDeviceSecret(
+          env,
+          deviceId,
+          request.headers.get("X-Device-Secret"),
+        );
+        if (!auth.ok) {
+          return jsonResponse({ ok: false, error: auth.error }, auth.status);
+        }
+
+        const rawToken =
+          typeof body?.expoPushToken === "string"
+            ? body.expoPushToken.trim()
+            : "";
+        if (rawToken && !isValidExpoPushToken(rawToken)) {
+          return jsonResponse(
+            { ok: false, error: "Geçersiz Expo Push Token formatı." },
+            400,
+          );
+        }
+        const expoPushToken = rawToken || null;
+
+        const rawNtfy =
+          typeof body?.ntfyTopic === "string" ? body.ntfyTopic.trim() : "";
+        const ntfyTopic =
+          rawNtfy &&
+          rawNtfy !== LEGACY_SHARED_NTFY_TOPIC &&
+          NTFY_TOPIC_REGEX.test(rawNtfy)
+            ? rawNtfy
+            : null;
+
+        const prefsJson = JSON.stringify(body?.prefs || {});
+        if (prefsJson.length > 4096) {
+          return jsonResponse(
+            { ok: false, error: "prefs alanı çok büyük." },
+            400,
+          );
+        }
 
         await env.DB.prepare(
           `INSERT INTO devices (device_id, expo_push_token, ntfy_topic, prefs_json, updated_at)
            VALUES (?, ?, ?, ?, ?)
            ON CONFLICT(device_id) DO UPDATE SET
-             expo_push_token = excluded.expo_push_token,
+             expo_push_token = COALESCE(excluded.expo_push_token, devices.expo_push_token),
              ntfy_topic = excluded.ntfy_topic,
              prefs_json = excluded.prefs_json,
              updated_at = excluded.updated_at`,
@@ -268,7 +385,18 @@ export default {
           )
           .run();
 
-        return jsonResponse({ ok: true, deviceId });
+        const saved = await env.DB.prepare(
+          "SELECT expo_push_token, ntfy_topic FROM devices WHERE device_id = ?",
+        )
+          .bind(deviceId)
+          .first<{ expo_push_token: string | null; ntfy_topic: string | null }>();
+
+        return jsonResponse({
+          ok: true,
+          deviceId,
+          hasExpoPushToken: Boolean(saved?.expo_push_token),
+          hasNtfyTopic: Boolean(saved?.ntfy_topic),
+        });
       } catch {
         return jsonResponse({ ok: false, error: "Invalid JSON body" }, 400);
       }
@@ -277,9 +405,22 @@ export default {
     if (request.method === "GET" && url.pathname.startsWith("/devices/")) {
       const deviceId = decodeURIComponent(
         url.pathname.replace("/devices/", ""),
+      ).trim();
+      if (!DEVICE_ID_REGEX.test(deviceId)) {
+        return jsonResponse({ ok: false, error: "Invalid deviceId" }, 400);
+      }
+
+      const auth = await verifyOrBindDeviceSecret(
+        env,
+        deviceId,
+        request.headers.get("X-Device-Secret"),
       );
+      if (!auth.ok) {
+        return jsonResponse({ ok: false, error: auth.error }, auth.status);
+      }
+
       const row = await env.DB.prepare(
-        "SELECT device_id, expo_push_token, ntfy_topic, prefs_json, updated_at FROM devices WHERE device_id = ?",
+        "SELECT device_id, expo_push_token, ntfy_topic, updated_at FROM devices WHERE device_id = ?",
       )
         .bind(deviceId)
         .first<DeviceRecord>();
@@ -287,32 +428,98 @@ export default {
       if (!row) {
         return jsonResponse({ ok: false, error: "Device not found" }, 404);
       }
-      return jsonResponse({ ok: true, device: row });
+      return jsonResponse({
+        ok: true,
+        device: {
+          deviceId: row.device_id,
+          hasExpoPushToken: Boolean(row.expo_push_token),
+          tokenPreview: row.expo_push_token
+            ? `${row.expo_push_token.slice(0, 24)}...`
+            : null,
+          hasNtfyTopic: Boolean(row.ntfy_topic),
+          updatedAt: row.updated_at,
+        },
+      });
     }
 
-    if (request.method === "POST" && url.pathname === "/test-push") {
+    if (request.method === "POST" && url.pathname === "/devices/test-push") {
       try {
         const body: any = await request.json();
-        const ntfyTopic = body?.ntfyTopic ? String(body.ntfyTopic) : "";
-        const expoPushToken = body?.expoPushToken
-          ? String(body.expoPushToken)
-          : "";
+        const deviceId = String(body?.deviceId || "").trim();
+        if (!DEVICE_ID_REGEX.test(deviceId)) {
+          return jsonResponse(
+            { ok: false, error: "Geçersiz deviceId." },
+            400,
+          );
+        }
+
+        const auth = await verifyOrBindDeviceSecret(
+          env,
+          deviceId,
+          request.headers.get("X-Device-Secret"),
+        );
+        if (!auth.ok) {
+          return jsonResponse({ ok: false, error: auth.error }, auth.status);
+        }
+
+        const row = await env.DB.prepare(
+          "SELECT expo_push_token, ntfy_topic FROM devices WHERE device_id = ?",
+        )
+          .bind(deviceId)
+          .first<{ expo_push_token: string | null; ntfy_topic: string | null }>();
+
+        if (!row) {
+          return jsonResponse(
+            { ok: false, error: "Önce Tercihleri Eşitle ile cihazı kaydet." },
+            404,
+          );
+        }
+
         const testEvt = {
           matchId: "test",
-          title: "⚽ Fenerbahçe Maç Motoru Testi",
-          message: "Cloudflare Worker + Push bağlantısı sorunsuz çalışıyor!",
+          title: "⚽ GOOOL! Fenerbahçe 2 - 1 (Canlı Motor Testi)",
+          message: "Worker → Telefon push teslimat hattı sorunsuz çalışıyor!",
           tags: "soccer,yellow_heart,blue_heart",
           type: "goal" as const,
         };
-        await Promise.all([
-          ntfyTopic
-            ? sendNtfyNotification(ntfyTopic, testEvt)
-            : Promise.resolve(),
-          expoPushToken
-            ? sendExpoPushBatch([expoPushToken], testEvt)
-            : Promise.resolve(),
+
+        const [expoSummary, ntfyOk] = await Promise.all([
+          row.expo_push_token
+            ? sendExpoPushBatch([row.expo_push_token], testEvt)
+            : Promise.resolve({
+                attempted: 0,
+                ok: 0,
+                failed: 0,
+                errors: [] as string[],
+                unregisteredTokens: [] as string[],
+              }),
+          row.ntfy_topic
+            ? sendNtfyNotification(row.ntfy_topic, testEvt)
+            : Promise.resolve(false),
         ]);
-        return jsonResponse({ ok: true });
+
+        if (expoSummary.unregisteredTokens.length > 0) {
+          await env.DB.prepare(
+            "UPDATE devices SET expo_push_token = NULL WHERE device_id = ?",
+          )
+            .bind(deviceId)
+            .run()
+            .catch(() => {});
+        }
+
+        return jsonResponse({
+          ok: true,
+          expo: {
+            attempted: expoSummary.attempted,
+            ok: expoSummary.ok,
+            failed: expoSummary.failed,
+            errors: expoSummary.errors,
+          },
+          ntfy: {
+            attempted: Boolean(row.ntfy_topic),
+            ok: ntfyOk,
+          },
+        });
       } catch {
         return jsonResponse({ ok: false, error: "Invalid request" }, 400);
       }
@@ -340,12 +547,22 @@ export default {
             400,
           );
         }
-        if (!deviceId || !matchId) {
+        if (!DEVICE_ID_REGEX.test(deviceId) || !matchId || matchId.length > 64) {
           return jsonResponse(
-            { ok: false, error: "deviceId ve matchId zorunludur." },
+            { ok: false, error: "Geçerli deviceId ve matchId zorunludur." },
             400,
           );
         }
+
+        const auth = await verifyOrBindDeviceSecret(
+          env,
+          deviceId,
+          request.headers.get("X-Device-Secret"),
+        );
+        if (!auth.ok) {
+          return jsonResponse({ ok: false, error: auth.error }, auth.status);
+        }
+
         if (
           !Number.isInteger(homeScore) ||
           !Number.isInteger(awayScore) ||
@@ -357,6 +574,28 @@ export default {
           return jsonResponse(
             { ok: false, error: "Skorlar 0-200 arasında tam sayı olmalıdır." },
             400,
+          );
+        }
+
+        const matchRow = await env.DB.prepare(
+          "SELECT kickoff_ms, state FROM match_schedule_cache WHERE match_id = ?",
+        )
+          .bind(matchId)
+          .first<{ kickoff_ms: number; state: string }>()
+          .catch(() => null);
+
+        if (
+          matchRow &&
+          (matchRow.state === "in" ||
+            matchRow.state === "post" ||
+            (matchRow.kickoff_ms > 0 && Date.now() >= matchRow.kickoff_ms))
+        ) {
+          return jsonResponse(
+            {
+              ok: false,
+              error: "Maç başladığı için skor tahmini kilitlendi.",
+            },
+            403,
           );
         }
 
@@ -399,20 +638,39 @@ export default {
       if (!roomCode) {
         return jsonResponse({ ok: false, error: "Invalid room code" }, 400);
       }
+      const viewerDeviceId = String(
+        request.headers.get("X-Device-Id") || "",
+      ).trim();
       const matchIdFilter = url.searchParams.get("matchId");
       const query = matchIdFilter
         ? env.DB.prepare(
-            "SELECT room_code, device_id, nickname, match_id, home_score, away_score, created_at FROM predictions WHERE room_code = ? AND match_id = ? ORDER BY created_at DESC",
+            "SELECT room_code, device_id, nickname, match_id, home_score, away_score, created_at FROM predictions WHERE room_code = ? AND match_id = ? ORDER BY created_at DESC LIMIT 2000",
           ).bind(roomCode, matchIdFilter)
         : env.DB.prepare(
-            "SELECT room_code, device_id, nickname, match_id, home_score, away_score, created_at FROM predictions WHERE room_code = ? ORDER BY created_at DESC LIMIT 500",
+            "SELECT room_code, device_id, nickname, match_id, home_score, away_score, created_at FROM predictions WHERE room_code = ? ORDER BY created_at DESC LIMIT 2000",
           ).bind(roomCode);
 
       const { results } = await query.all<PredictionRecord>();
+      const safePredictions = await Promise.all(
+        (results || []).map(async (r) => ({
+          room_code: r.room_code,
+          member_id: (await sha256Hex(`${roomCode}:${r.device_id}`)).slice(
+            0,
+            16,
+          ),
+          is_me: Boolean(viewerDeviceId && r.device_id === viewerDeviceId),
+          nickname: r.nickname,
+          match_id: r.match_id,
+          home_score: r.home_score,
+          away_score: r.away_score,
+          created_at: r.created_at,
+        })),
+      );
+
       return jsonResponse({
         ok: true,
         roomCode,
-        predictions: results || [],
+        predictions: safePredictions,
       });
     }
 
@@ -427,13 +685,29 @@ export default {
       }
 
       const { results } = await env.DB.prepare(
-        "SELECT room_code, device_id, nickname, match_id, home_score, away_score, created_at FROM predictions WHERE room_code = ? ORDER BY created_at DESC LIMIT 500",
+        "SELECT room_code, device_id, nickname, match_id, home_score, away_score, created_at FROM predictions WHERE room_code = ? ORDER BY created_at DESC LIMIT 2000",
       )
         .bind(roomCode)
         .all<PredictionRecord>();
 
       const rows = results || [];
       const memberCount = new Set(rows.map((r) => r.device_id)).size;
+
+      const anonymize = async (list: PredictionRecord[]) =>
+        Promise.all(
+          list.map(async (r) => ({
+            room_code: r.room_code,
+            member_id: (await sha256Hex(`${roomCode}:${r.device_id}`)).slice(
+              0,
+              16,
+            ),
+            nickname: r.nickname,
+            match_id: r.match_id,
+            home_score: r.home_score,
+            away_score: r.away_score,
+            created_at: r.created_at,
+          })),
+        );
 
       if (request.method === "POST") {
         let finishedMatches: FinishedMatchScore[] = [];
@@ -445,12 +719,18 @@ export default {
         } catch {
           finishedMatches = [];
         }
-        const leaderboard = computeRoomLeaderboard(rows, finishedMatches);
+        const rawLeaderboard = computeRoomLeaderboard(rows, finishedMatches);
+        const leaderboard = await Promise.all(
+          rawLeaderboard.map(async ({ deviceId, ...rest }) => ({
+            memberId: (await sha256Hex(`${roomCode}:${deviceId}`)).slice(0, 16),
+            ...rest,
+          })),
+        );
         return jsonResponse({
           ok: true,
           roomCode,
           leaderboard,
-          predictions: rows,
+          predictions: await anonymize(rows),
           memberCount,
         });
       }
@@ -458,7 +738,7 @@ export default {
       return jsonResponse({
         ok: true,
         roomCode,
-        predictions: rows,
+        predictions: await anonymize(rows),
         memberCount,
       });
     }
@@ -470,6 +750,23 @@ export default {
     const activeTargets = await discoverActiveMatches();
     await Promise.all(
       activeTargets.map(async (meta) => {
+        if (meta.kickoffMs) {
+          await env.DB.prepare(
+            `INSERT INTO match_schedule_cache (match_id, branch, kickoff_ms, state, updated_at)
+             VALUES (?, ?, ?, 'pre', ?)
+             ON CONFLICT(match_id) DO UPDATE SET
+               kickoff_ms = excluded.kickoff_ms,
+               updated_at = excluded.updated_at`,
+          )
+            .bind(
+              meta.matchId,
+              meta.branch,
+              meta.kickoffMs,
+              new Date().toISOString(),
+            )
+            .run()
+            .catch(() => {});
+        }
         const id = env.MATCH_WATCHER.idFromName(meta.matchId);
         const stub = env.MATCH_WATCHER.get(id);
         await stub.watchMatch(meta);

@@ -287,7 +287,12 @@ export const HomeMatchHero = memo(function HomeMatchHero({
           <View style={styles.heroTeam}>
             <View style={styles.logoHalo}>
               <CloudinaryImage
-                publicId={nextMatch.homeLogo || "fener.png"}
+                publicId={
+                  nextMatch.homeLogo ||
+                  (nextMatch.homeTeam.toLowerCase().includes("fenerbah")
+                    ? "fener.png"
+                    : "")
+                }
                 style={styles.heroLogo}
                 contentFit="contain"
               />
@@ -333,7 +338,12 @@ export const HomeMatchHero = memo(function HomeMatchHero({
           <View style={styles.heroTeam}>
             <View style={styles.logoHalo}>
               <CloudinaryImage
-                publicId={nextMatch.awayLogo || "fener.png"}
+                publicId={
+                  nextMatch.awayLogo ||
+                  (nextMatch.awayTeam.toLowerCase().includes("fenerbah")
+                    ? "fener.png"
+                    : "")
+                }
                 style={styles.heroLogo}
                 contentFit="contain"
               />

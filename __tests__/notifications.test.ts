@@ -12,6 +12,7 @@ import {
   generatePrivateNtfyTopic,
   getNotificationPrefs,
   getOrCreateDeviceId,
+  getOrCreateDeviceSecret,
   markAutoNotificationSyncDone,
   saveNotificationPrefs,
   shouldRunAutoNotificationSync,
@@ -52,14 +53,19 @@ describe("notificationPrefs", () => {
     expect(shouldRunAutoNotificationSync(10_000, now + 10_000)).toBe(true);
   });
 
-  it("keeps deviceId stable and generates private ntfy topics", () => {
+  it("keeps deviceId and deviceSecret stable and generates 12-char private ntfy topics", () => {
     const first = getOrCreateDeviceId();
     const second = getOrCreateDeviceId();
     expect(first).toBe(second);
     expect(first.startsWith("fb-")).toBe(true);
 
+    const sec1 = getOrCreateDeviceSecret();
+    const sec2 = getOrCreateDeviceSecret();
+    expect(sec1).toBe(sec2);
+    expect(sec1.length).toBeGreaterThanOrEqual(24);
+
     const topic = generatePrivateNtfyTopic();
-    expect(topic).toMatch(/^fb-1907-[a-z0-9]{8}$/);
+    expect(topic).toMatch(/^fb-1907-[a-z0-9]{12}$/);
   });
 
   it("computes local reminder triggers respecting branches, offsets, statuses, and 20-item cap", () => {

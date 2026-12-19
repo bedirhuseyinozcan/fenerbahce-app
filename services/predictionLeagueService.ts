@@ -6,6 +6,7 @@ import {
 import {
   getNotificationPrefs,
   getOrCreateDeviceId,
+  getOrCreateDeviceSecret,
 } from "@/services/notificationPrefs";
 import type {
   LeaderboardEntry,
@@ -190,7 +191,10 @@ export async function syncPredictionToWorker(
   try {
     const res = await fetch(`${baseUrl}/predictions`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Device-Secret": getOrCreateDeviceSecret(),
+      },
       body: JSON.stringify({
         roomCode: profile.roomCode,
         deviceId: getOrCreateDeviceId(),
@@ -243,6 +247,7 @@ export async function syncAllLocalPredictionsToWorker(): Promise<{
   }
 
   const deviceId = getOrCreateDeviceId();
+  const deviceSecret = getOrCreateDeviceSecret();
   let syncedCount = 0;
 
   const chunkSize = 8;
@@ -253,7 +258,10 @@ export async function syncAllLocalPredictionsToWorker(): Promise<{
         try {
           const res = await fetch(`${baseUrl}/predictions`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "X-Device-Secret": deviceSecret,
+            },
             body: JSON.stringify({
               roomCode: profile.roomCode,
               deviceId,
@@ -303,6 +311,11 @@ export async function fetchRoomPredictions(roomCodeInput?: string): Promise<{
   try {
     const res = await fetch(
       `${baseUrl}/rooms/${encodeURIComponent(code)}/predictions`,
+      {
+        headers: {
+          "X-Device-Id": getOrCreateDeviceId(),
+        },
+      },
     );
     if (!res.ok) {
       return {
@@ -313,9 +326,12 @@ export async function fetchRoomPredictions(roomCodeInput?: string): Promise<{
     }
     const json = (await res.json()) as WorkerPredictionsResponseDto;
     const rawList = Array.isArray(json?.predictions) ? json.predictions : [];
+    const myDeviceId = getOrCreateDeviceId();
     const predictions: RemotePredictionRow[] = rawList.map((r) => ({
       roomCode: String(r.room_code || code),
-      deviceId: String(r.device_id || ""),
+      deviceId: r.is_me
+        ? myDeviceId
+        : String(r.member_id || r.device_id || ""),
       nickname: String(r.nickname || "Taraftar"),
       matchId: String(r.match_id || ""),
       homeScore: Number(r.home_score ?? 0),

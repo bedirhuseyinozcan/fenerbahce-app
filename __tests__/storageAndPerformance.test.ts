@@ -20,12 +20,15 @@ describe("storage persisted envelopes & performance helpers", () => {
     expect(env?.updatedAt).toBe(0);
   });
 
-  it("defers envelope persistence and stores real updatedAt timestamp", async () => {
+  it("updates in-memory store immediately on deferred write so read-after-write never sees stale data", async () => {
     vi.useFakeTimers();
     try {
       const ts = 1_765_000_000_000;
       setPersistedEnvelopeDeferred("env_key", ["a", "b"], ts);
-      expect(getPersistedEnvelope<string[]>("env_key")).toBeNull();
+      expect(getPersistedEnvelope<string[]>("env_key")).toEqual({
+        data: ["a", "b"],
+        updatedAt: ts,
+      });
 
       vi.advanceTimersByTime(60);
       const env = getPersistedEnvelope<string[]>("env_key");

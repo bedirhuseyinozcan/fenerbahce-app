@@ -72,10 +72,18 @@ export async function requestNotificationPermission(): Promise<PermissionState> 
   }
 }
 
-export async function registerExpoPushTokenAsync(): Promise<string | null> {
+export interface ExpoPushTokenResult {
+  token: string | null;
+  error?: string;
+}
+
+export async function registerExpoPushTokenDetailedAsync(): Promise<ExpoPushTokenResult> {
   try {
+    await initializeNotifications();
     const perm = await getNotificationPermissionStatus();
-    if (perm !== "granted") return null;
+    if (perm !== "granted") {
+      return { token: null, error: "Bildirim izni verilmedi." };
+    }
 
     const projectId =
       Constants.expoConfig?.extra?.eas?.projectId ??
@@ -84,10 +92,20 @@ export async function registerExpoPushTokenAsync(): Promise<string | null> {
     const res = await Notifications.getExpoPushTokenAsync(
       projectId ? { projectId } : undefined,
     );
-    return res.data || null;
-  } catch {
-    return null;
+    if (!res.data) {
+      return { token: null, error: "Expo Push Token boş döndü." };
+    }
+    return { token: res.data };
+  } catch (err: unknown) {
+    const msg =
+      err instanceof Error ? err.message : "Expo Push Token alınamadı.";
+    return { token: null, error: msg };
   }
+}
+
+export async function registerExpoPushTokenAsync(): Promise<string | null> {
+  const res = await registerExpoPushTokenDetailedAsync();
+  return res.token;
 }
 
 export async function syncUpcomingMatchReminders(

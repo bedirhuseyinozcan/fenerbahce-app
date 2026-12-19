@@ -9,6 +9,7 @@ export interface FootballSnapshot {
   shortDetail?: string;
   redCardIds?: string[];
   latestGoalScorer?: string;
+  latestGoalEventId?: string;
 }
 
 export interface EuroLeagueSnapshot {
@@ -20,6 +21,7 @@ export interface EuroLeagueSnapshot {
   awayScore: number;
   completedQuarters: number;
   lastQuarterScore?: string;
+  currentQuarter?: number;
 }
 
 export type WorkerDiffEventType =
@@ -82,22 +84,27 @@ export function diffFootballSnapshot(
     });
   }
 
-  if (next.state === "in" && prev.state === "in") {
+  if (
+    (prev.state === "in" && (next.state === "in" || next.state === "post")) ||
+    (prev.state === "pre" &&
+      next.state === "in" &&
+      next.homeScore + next.awayScore > 0)
+  ) {
     const prevTotal = prev.homeScore + prev.awayScore;
     const nextTotal = next.homeScore + next.awayScore;
 
     if (nextTotal > prevTotal) {
-      const scorerPart = next.latestGoalScorer
-        ? `${next.latestGoalScorer}! `
-        : "";
+      const isNewGoalEvent =
+        !next.latestGoalEventId ||
+        next.latestGoalEventId !== prev.latestGoalEventId;
+      const scorerName = isNewGoalEvent ? next.latestGoalScorer : undefined;
+      const scorerPart = scorerName ? `${scorerName}! ` : "";
       events.push({
         eventKey: `${next.matchId}-goal-${next.homeScore}-${next.awayScore}`,
         type: "goal",
         matchId: next.matchId,
         branch: "Futbol",
-        title: next.latestGoalScorer
-          ? `GOOOL! ${next.latestGoalScorer}`
-          : "GOOOL! Skor Değişti!",
+        title: scorerName ? `GOOOL! ${scorerName}` : "GOOOL! Skor Değişti!",
         message: `(${clock}) ${scorerPart}${scoreStr}`,
         tags: "soccer,yellow_heart,blue_heart",
       });
@@ -166,20 +173,22 @@ export function diffEuroLeagueSnapshot(
   }
 
   if (
-    next.state === "in" &&
+    (next.state === "in" || next.state === "post") &&
     next.completedQuarters > (prev.completedQuarters || 0)
   ) {
     const q = next.completedQuarters;
-    const qNote = next.lastQuarterScore ? ` (${next.lastQuarterScore})` : "";
-    events.push({
-      eventKey: `${next.matchId}-q${q}`,
-      type: "quarter-end",
-      matchId: next.matchId,
-      branch: "Basketbol",
-      title: `${q}. Çeyrek Sonucu`,
-      message: `${scoreStr}${qNote}`,
-      tags: "basketball,yellow_heart,blue_heart",
-    });
+    if (!(q === 4 && next.state === "post")) {
+      const qNote = next.lastQuarterScore ? ` (${next.lastQuarterScore})` : "";
+      events.push({
+        eventKey: `${next.matchId}-q${q}`,
+        type: "quarter-end",
+        matchId: next.matchId,
+        branch: "Basketbol",
+        title: `${q}. Çeyrek Sonucu`,
+        message: `${scoreStr}${qNote}`,
+        tags: "basketball,yellow_heart,blue_heart",
+      });
+    }
   }
 
   if (next.state === "post" && prev.state === "in") {

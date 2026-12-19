@@ -35,6 +35,18 @@ export async function requestNotificationPermission(): Promise<PermissionState> 
   return "denied";
 }
 
+export interface ExpoPushTokenResult {
+  token: string | null;
+  error?: string;
+}
+
+export async function registerExpoPushTokenDetailedAsync(): Promise<ExpoPushTokenResult> {
+  return {
+    token: null,
+    error: "Web tarayıcısında Expo Push desteklenmiyor.",
+  };
+}
+
 export async function registerExpoPushTokenAsync(): Promise<string | null> {
   return null;
 }
