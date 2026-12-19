@@ -1,6 +1,71 @@
 import type { Athlete, AthleteSeasonStats } from "@/types";
 
-function extractEspnFootballStats(athleteObj: any): AthleteSeasonStats | undefined {
+interface EspnStatItemRaw {
+  name?: string;
+  value?: number;
+  displayValue?: string;
+}
+
+interface EspnAthleteRaw {
+  id?: string | number;
+  jersey?: string | number;
+  displayName?: string;
+  fullName?: string;
+  citizenship?: string;
+  age?: number;
+  displayHeight?: string;
+  displayWeight?: string;
+  position?: { displayName?: string };
+  headshot?: { href?: string };
+  statistics?: {
+    splits?: {
+      categories?: { stats?: EspnStatItemRaw[] }[];
+    };
+  };
+}
+
+interface EuroLeaguePersonEntry {
+  active?: boolean;
+  typeName?: string;
+  type?: string;
+  positionName?: string;
+  position?: string;
+  name?: string;
+  code?: string;
+  dorsal?: string | number;
+  dorsalRaw?: string | number;
+  images?: { action?: string; headshot?: string; photo?: string };
+  person?: {
+    name?: string;
+    firstName?: string;
+    lastName?: string;
+    code?: string;
+    height?: number;
+    birthDate?: string;
+    country?: { name?: string };
+    images?: { action?: string; headshot?: string; photo?: string };
+  };
+}
+
+interface EuroLeagueStatRow {
+  player?: { code?: string; name?: string; person?: { code?: string; name?: string } };
+  code?: string;
+  name?: string;
+  person?: { code?: string; name?: string };
+  gamesPlayed?: number | string;
+  played?: number | string;
+  pointsScored?: number | string;
+  points?: number | string;
+  totalRebounds?: number | string;
+  rebounds?: number | string;
+  assists?: number | string;
+  valuation?: number | string;
+  pir?: number | string;
+}
+
+function extractEspnFootballStats(
+  athleteObj: EspnAthleteRaw,
+): AthleteSeasonStats | undefined {
   const categories = athleteObj?.statistics?.splits?.categories;
   if (!Array.isArray(categories) || categories.length === 0) return undefined;
 
@@ -50,12 +115,16 @@ function extractEspnFootballStats(athleteObj: any): AthleteSeasonStats | undefin
   };
 }
 
-export function parseEspnFootballRoster(data: any): Athlete[] {
-  if (!Array.isArray(data?.athletes) || data.athletes.length === 0) {
+export function parseEspnFootballRoster(data: unknown): Athlete[] {
+  const rawAthletes =
+    data && typeof data === "object" && "athletes" in data
+      ? (data as { athletes?: unknown }).athletes
+      : undefined;
+  if (!Array.isArray(rawAthletes) || rawAthletes.length === 0) {
     return [];
   }
 
-  return data.athletes.map((a: any) => {
+  return (rawAthletes as EspnAthleteRaw[]).map((a) => {
     const posRaw = a.position?.displayName?.toLowerCase() || "";
     let category: Athlete["category"] = "Orta Saha";
     let posTr = "Orta Saha";
@@ -147,11 +216,15 @@ export function normalizePlayerLookupName(name: string): string {
     .replace(/[^a-z0-9]/g, "");
 }
 
-export function parseEuroLeagueClubPeople(data: any): Athlete[] {
-  const rawList = Array.isArray(data)
-    ? data
-    : Array.isArray(data?.data)
-      ? data.data
+export function parseEuroLeagueClubPeople(data: unknown): Athlete[] {
+  const nestedData =
+    data && typeof data === "object" && "data" in data
+      ? (data as { data?: unknown }).data
+      : undefined;
+  const rawList: EuroLeaguePersonEntry[] = Array.isArray(data)
+    ? (data as EuroLeaguePersonEntry[])
+    : Array.isArray(nestedData)
+      ? (nestedData as EuroLeaguePersonEntry[])
       : [];
 
   const players: Athlete[] = [];
@@ -233,20 +306,24 @@ export function parseEuroLeagueClubPeople(data: any): Athlete[] {
 
 export function attachEuroLeagueStats(
   athletes: Athlete[],
-  statsJson: any,
+  statsJson: unknown,
 ): Athlete[] {
-  const rows = Array.isArray(statsJson?.players)
-    ? statsJson.players
-    : Array.isArray(statsJson?.data)
-      ? statsJson.data
+  const statsObj =
+    statsJson && typeof statsJson === "object"
+      ? (statsJson as { players?: unknown; data?: unknown })
+      : null;
+  const rows: EuroLeagueStatRow[] = Array.isArray(statsObj?.players)
+    ? (statsObj.players as EuroLeagueStatRow[])
+    : Array.isArray(statsObj?.data)
+      ? (statsObj.data as EuroLeagueStatRow[])
       : Array.isArray(statsJson)
-        ? statsJson
+        ? (statsJson as EuroLeagueStatRow[])
         : [];
 
   if (rows.length === 0) return athletes;
 
-  const byCode = new Map<string, any>();
-  const byName = new Map<string, any>();
+  const byCode = new Map<string, EuroLeagueStatRow>();
+  const byName = new Map<string, EuroLeagueStatRow>();
 
   for (const row of rows) {
     const pObj = row?.player || row;

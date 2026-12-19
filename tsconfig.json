@@ -16,6 +16,7 @@
   ],
   "exclude": [
     "worker",
-    "node_modules"
+    "node_modules",
+    "__tests__/worker*.test.ts"
   ]
 }

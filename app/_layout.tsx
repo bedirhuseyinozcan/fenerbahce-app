@@ -27,7 +27,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
-import { Stack, useRouter } from "expo-router";
+import { type Href, Stack, useRouter } from "expo-router";
 import {
   DarkTheme,
   DefaultTheme,
@@ -188,7 +188,7 @@ function RootLayoutNav() {
 
   useEffect(() => {
     return subscribeToNotificationResponses((route) => {
-      router.push(route as any);
+      router.push(route as Href);
     });
   }, [router]);
 

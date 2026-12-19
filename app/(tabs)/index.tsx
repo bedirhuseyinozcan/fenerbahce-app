@@ -19,7 +19,7 @@ import {
   isHomeIstanbulMatch,
   resolveMatchStatus,
 } from "@/services/fixtureService";
-import { useRouter } from "expo-router";
+import { type Href, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
   RefreshControl,
@@ -121,7 +121,7 @@ export default function TabOneScreen() {
 
   const handleOpenMatchDetail = useCallback(
     (id: string) => {
-      router.push(`/mac/${id}` as any);
+      router.push({ pathname: "/mac/[id]", params: { id } });
     },
     [router],
   );
@@ -131,8 +131,8 @@ export default function TabOneScreen() {
   }, [router]);
 
   const handleNavigate = useCallback(
-    (route: string) => {
-      router.push(route as any);
+    (route: Href) => {
+      router.push(route);
     },
     [router],
   );

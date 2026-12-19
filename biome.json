@@ -22,7 +22,7 @@
     "enabled": true,
     "rules": {
       "suspicious": {
-        "noExplicitAny": "warn",
+        "noExplicitAny": "error",
         "noArrayIndexKey": "off"
       },
       "style": {

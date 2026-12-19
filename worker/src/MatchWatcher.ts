@@ -15,7 +15,71 @@ function getEuroLeagueSeasonCode(now = new Date()): string {
   return `E${month >= 8 ? year : year - 1}`;
 }
 
-async function fetchJsonFresh(url: string): Promise<any | null> {
+interface EspnSummaryCompetitor {
+  homeAway?: string;
+  score?: string | number | { displayValue?: string | number };
+  team?: { displayName?: string };
+}
+
+interface EspnSummaryKeyEvent {
+  id?: string | number;
+  type?: { text?: string };
+  clock?: { displayValue?: string };
+  participants?: {
+    athlete?: string | { displayName?: string };
+    displayName?: string;
+  }[];
+}
+
+interface EspnSummaryResponse {
+  header?: {
+    competitions?: {
+      competitors?: EspnSummaryCompetitor[];
+      status?: {
+        displayClock?: string;
+        type?: { state?: string; shortDetail?: string };
+      };
+    }[];
+  };
+  keyEvents?: EspnSummaryKeyEvent[];
+}
+
+interface EuroLeagueHeaderResponse {
+  Live?: boolean;
+  ScoreA?: string | number;
+  ScoreB?: string | number;
+  GameTime?: string | number;
+  Quarter?: string | number;
+  RemainingPartialTime?: string;
+  CodeTeamA?: string;
+  CodeTeamB?: string;
+  TeamA?: string;
+  TeamB?: string;
+  [key: string]: unknown;
+}
+
+interface EuroLeagueGameRaw {
+  gameCode?: number;
+  gameStatus?: string;
+  status?: string;
+  played?: boolean;
+  local?: {
+    score?: number;
+    club?: { code?: string; name?: string };
+    partials?: Record<string, number | undefined>;
+  };
+  road?: {
+    score?: number;
+    club?: { code?: string; name?: string };
+    partials?: Record<string, number | undefined>;
+  };
+}
+
+interface EuroLeagueGamesResponse {
+  data?: EuroLeagueGameRaw[];
+}
+
+async function fetchJsonFresh<T = unknown>(url: string): Promise<T | null> {
   const candidates = url.includes("://site.api.espn.com/")
     ? [url, url.replace("://site.api.espn.com/", "://site.web.api.espn.com/")]
     : [url];
@@ -29,7 +93,7 @@ async function fetchJsonFresh(url: string): Promise<any | null> {
         },
       });
       if (res.ok) {
-        return await res.json().catch(() => null);
+        return (await res.json().catch(() => null)) as T | null;
       }
     } catch {}
   }
@@ -127,15 +191,15 @@ export class MatchWatcher extends DurableObject<Env> {
   ): Promise<FootballSnapshot | null> {
     const slug = meta.leagueSlug || "tur.1";
     const cacheBust = Math.floor(Date.now() / 10_000);
-    const data = await fetchJsonFresh(
+    const data = await fetchJsonFresh<EspnSummaryResponse>(
       `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/summary?event=${meta.matchId}&_t=${cacheBust}`,
     );
     if (!data) return null;
     const comp = data.header?.competitions?.[0];
     if (!comp) return null;
 
-    const home = comp.competitors?.find((c: any) => c.homeAway === "home");
-    const away = comp.competitors?.find((c: any) => c.homeAway === "away");
+    const home = comp.competitors?.find((c) => c.homeAway === "home");
+    const away = comp.competitors?.find((c) => c.homeAway === "away");
     if (!home || !away) return null;
 
     const stateRaw = comp.status?.type?.state;
@@ -173,11 +237,23 @@ export class MatchWatcher extends DurableObject<Env> {
       awayTeam: away.team?.displayName || meta.awayTeam || "Deplasman",
       state,
       homeScore:
-        parseInt(String(home.score?.displayValue ?? home.score ?? "0"), 10) ||
-        0,
+        parseInt(
+          String(
+            typeof home.score === "object" && home.score !== null
+              ? home.score.displayValue ?? "0"
+              : home.score ?? "0",
+          ),
+          10,
+        ) || 0,
       awayScore:
-        parseInt(String(away.score?.displayValue ?? away.score ?? "0"), 10) ||
-        0,
+        parseInt(
+          String(
+            typeof away.score === "object" && away.score !== null
+              ? away.score.displayValue ?? "0"
+              : away.score ?? "0",
+          ),
+          10,
+        ) || 0,
       clock: comp.status?.displayClock || "Canlı",
       shortDetail: comp.status?.type?.shortDetail || "",
       redCardIds,
@@ -193,16 +269,16 @@ export class MatchWatcher extends DurableObject<Env> {
     const gameCode = parseInt(meta.matchId.replace("el-", ""), 10);
     const cacheBust = Math.floor(Date.now() / 10_000);
 
-    const header = await fetchJsonFresh(
+    const header = await fetchJsonFresh<EuroLeagueHeaderResponse>(
       `https://live.euroleague.net/api/Header?gamecode=${gameCode}&seasoncode=${seasonCode}&_t=${cacheBust}`,
     );
 
-    let game: any = null;
+    let game: EuroLeagueGameRaw | null = null;
     if (!header || !meta.homeTeam || !meta.awayTeam) {
-      const gamesJson = await fetchJsonFresh(
+      const gamesJson = await fetchJsonFresh<EuroLeagueGamesResponse>(
         `https://api-live.euroleague.net/v2/competitions/E/seasons/${seasonCode}/games`,
       );
-      game = gamesJson?.data?.find((g: any) => g.gameCode === gameCode) || null;
+      game = gamesJson?.data?.find((g) => g.gameCode === gameCode) || null;
     }
 
     if (!game && !header) return null;

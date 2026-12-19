@@ -8,7 +8,7 @@ on:
 
 jobs:
   root-checks:
-    name: App Typecheck & Tests
+    name: App & Worker Lint, Typecheck & Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

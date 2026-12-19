@@ -362,7 +362,7 @@ export default function TahminLigiScreen() {
           </TouchableOpacity>
         ) : (
           <TouchableOpacity
-            onPress={() => router.push("/bildirimler" as any)}
+            onPress={() => router.push("/bildirimler")}
             style={[styles.smallBtn, { backgroundColor: brand.navy }]}
           >
             <Text style={[styles.smallBtnText, { color: brand.yellow }]}>
@@ -466,7 +466,9 @@ export default function TahminLigiScreen() {
             return (
               <TouchableOpacity
                 key={m.id}
-                onPress={() => router.push(`/mac/${m.id}` as any)}
+                onPress={() =>
+                  router.push({ pathname: "/mac/[id]", params: { id: m.id } })
+                }
                 style={[
                   styles.matchRow,
                   { borderBottomColor: theme.divider },
@@ -543,7 +545,12 @@ export default function TahminLigiScreen() {
             return (
               <TouchableOpacity
                 key={`${pred.matchId}-${idx}`}
-                onPress={() => router.push(`/mac/${pred.matchId}` as any)}
+                onPress={() =>
+                  router.push({
+                    pathname: "/mac/[id]",
+                    params: { id: pred.matchId },
+                  })
+                }
                 style={[
                   styles.matchRow,
                   { borderBottomColor: theme.divider },

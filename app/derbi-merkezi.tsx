@@ -352,7 +352,12 @@ export default function DerbiMerkeziScreen() {
               return (
                 <TouchableOpacity
                   key={f.id}
-                  onPress={() => router.push(`/mac/${f.id}` as any)}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/mac/[id]",
+                      params: { id: f.id },
+                    })
+                  }
                   style={[styles.formRow, { borderBottomColor: theme.divider }]}
                 >
                   <View

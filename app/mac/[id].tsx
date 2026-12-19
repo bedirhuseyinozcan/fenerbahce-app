@@ -332,7 +332,7 @@ export default function MatchDetailScreen() {
               predAway={predAway}
               savedPred={savedPred}
               syncNote={predSyncNote || undefined}
-              onOpenLeague={() => router.push("/tahmin-ligi" as any)}
+              onOpenLeague={() => router.push("/tahmin-ligi")}
               onChangeHome={(delta) => {
                 hasEditedPredRef.current = true;
                 setPredHome((v) =>

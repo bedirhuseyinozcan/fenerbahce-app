@@ -19,6 +19,14 @@ import {
   View,
 } from "react-native";
 
+type WebAwareNativeEvent = GestureResponderEvent["nativeEvent"] & {
+  offsetX?: number;
+};
+
+type RectAwareTarget = {
+  getBoundingClientRect?: () => { left: number };
+};
+
 function formatTime(seconds: number = 0): string {
   if (Number.isNaN(seconds) || seconds < 0) return "0:00";
   const mins = Math.floor(seconds / 60);
@@ -40,7 +48,7 @@ const HeroProgressSection = memo(function HeroProgressSection({
   const handleProgressBarPress = useCallback(
     (e: GestureResponderEvent) => {
       if (progressBarWidth > 0 && Number.isFinite(duration) && duration > 0) {
-        const nativeEv = e.nativeEvent as any;
+        const nativeEv = e.nativeEvent as WebAwareNativeEvent;
         let touchX = nativeEv.locationX;
 
         if (
@@ -51,12 +59,13 @@ const HeroProgressSection = memo(function HeroProgressSection({
           touchX = nativeEv.offsetX;
         }
 
+        const currentTarget = e.currentTarget as unknown as RectAwareTarget | null;
         if (
           !Number.isFinite(touchX) &&
           typeof nativeEv.pageX === "number" &&
-          (e.currentTarget as any)?.getBoundingClientRect
+          currentTarget?.getBoundingClientRect
         ) {
-          const rect = (e.currentTarget as any).getBoundingClientRect();
+          const rect = currentTarget.getBoundingClientRect();
           touchX = nativeEv.pageX - rect.left;
         }
 

@@ -108,7 +108,7 @@ export default function FiksturScreen() {
 
   const handleOpenMatch = useCallback(
     (matchId: string) => {
-      router.push(`/mac/${matchId}` as any);
+      router.push({ pathname: "/mac/[id]", params: { id: matchId } });
     },
     [router],
   );

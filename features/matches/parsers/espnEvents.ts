@@ -4,10 +4,43 @@ import type {
   EventType,
 } from "@/types";
 
+export interface EspnCompetitorRef {
+  id?: string | number;
+  team?: {
+    displayName?: string;
+  };
+}
+
+export interface EspnEventParticipant {
+  athlete?: string | { displayName?: string };
+  displayName?: string;
+}
+
+export interface EspnKeyEventRaw {
+  id?: string | number;
+  text?: string;
+  type?: { text?: string };
+  team?: { id?: string | number };
+  participants?: EspnEventParticipant[];
+}
+
+export interface EspnCommentaryRaw {
+  id?: string | number;
+  text?: string;
+  time?: { displayValue?: string };
+  clock?: { displayValue?: string };
+  team?: { id?: string | number };
+  type?: { text?: string };
+  play?: {
+    scoringPlay?: boolean;
+    type?: { text?: string };
+  };
+}
+
 export function parseAndTranslateEspnEvent(
-  k: any,
-  homeComp: any,
-  awayComp: any,
+  k: EspnKeyEventRaw,
+  homeComp: EspnCompetitorRef | undefined,
+  awayComp: EspnCompetitorRef | undefined,
 ): {
   type: EventType;
   team: "home" | "away";
@@ -247,7 +280,10 @@ export function translateCommentaryText(raw: string): string {
     .replace(/Goal Confirmed/gi, "Gol Onaylandı");
 }
 
-function classifyImportance(raw: string, item: any): CommentaryImportance {
+function classifyImportance(
+  raw: string,
+  item: EspnCommentaryRaw,
+): CommentaryImportance {
   const lower = raw.toLowerCase();
   const typeText = String(item?.play?.type?.text || item?.type?.text || "").toLowerCase();
 
@@ -285,9 +321,9 @@ function classifyImportance(raw: string, item: any): CommentaryImportance {
 }
 
 export function parseEspnCommentary(
-  rawCommentary: any[] | undefined,
-  homeComp?: any,
-  awayComp?: any,
+  rawCommentary: unknown[] | undefined,
+  homeComp?: EspnCompetitorRef,
+  awayComp?: EspnCompetitorRef,
 ): CommentaryItem[] {
   if (!Array.isArray(rawCommentary) || rawCommentary.length === 0) return [];
 
@@ -296,7 +332,8 @@ export function parseEspnCommentary(
 
   const items: CommentaryItem[] = [];
 
-  rawCommentary.forEach((entry: any, idx: number) => {
+  (rawCommentary as EspnCommentaryRaw[]).forEach(
+    (entry: EspnCommentaryRaw, idx: number) => {
     const rawText = String(entry?.text || "").trim();
     if (!rawText) return;
 

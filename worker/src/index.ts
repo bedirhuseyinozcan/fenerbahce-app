@@ -126,7 +126,77 @@ const HAS_TZ_REGEX = /(?:Z|[+-]\d{2}:?\d{2})$/i;
 const NAIVE_ISO_REGEX =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/;
 
-function resolveEuroLeagueUtcDate(game: any): string | undefined {
+interface EuroLeagueDateGame {
+  utcDate?: string;
+  localDate?: string;
+  localTimeZone?: number;
+  date?: string;
+}
+
+interface EspnScoreboardCompetitor {
+  homeAway?: string;
+  team?: {
+    id?: string | number;
+    displayName?: string;
+  };
+}
+
+interface EspnScoreboardResponse {
+  events?: {
+    id?: string | number;
+    competitions?: {
+      date?: string;
+      status?: { type?: { state?: string } };
+      competitors?: EspnScoreboardCompetitor[];
+    }[];
+  }[];
+}
+
+interface EuroLeagueGamesListResponse {
+  data?: (EuroLeagueDateGame & {
+    gameCode?: number;
+    gameStatus?: string;
+    status?: string;
+    played?: boolean;
+    local?: { score?: number; club?: { code?: string; name?: string } };
+    road?: { score?: number; club?: { code?: string; name?: string } };
+  })[];
+}
+
+interface RegisterDeviceBody {
+  deviceId?: unknown;
+  expoPushToken?: unknown;
+  ntfyTopic?: unknown;
+  prefs?: unknown;
+}
+
+interface TestPushBody {
+  deviceId?: unknown;
+}
+
+interface SinglePredictionBody {
+  roomCode?: string;
+  nickname?: string;
+  deviceId?: unknown;
+  matchId?: unknown;
+  homeScore?: unknown;
+  awayScore?: unknown;
+}
+
+interface BatchPredictionBody {
+  roomCode?: string;
+  nickname?: string;
+  deviceId?: unknown;
+  items?: unknown;
+}
+
+interface LeaderboardPostBody {
+  finishedMatches?: FinishedMatchScore[];
+}
+
+function resolveEuroLeagueUtcDate(
+  game: EuroLeagueDateGame | null | undefined,
+): string | undefined {
   if (!game) return undefined;
   if (typeof game.utcDate === "string" && game.utcDate.trim()) {
     const raw = game.utcDate.trim();
@@ -220,7 +290,7 @@ async function discoverActiveMatches(): Promise<WatchTargetMeta[]> {
           headers: { "User-Agent": "Fenerbahce1907App/1.1" },
         });
         if (!res.ok) return;
-        const json: any = await res.json();
+        const json = (await res.json()) as EspnScoreboardResponse;
         const events = Array.isArray(json.events) ? json.events : [];
         for (const ev of events) {
           const matchId = String(ev.id || "");
@@ -228,7 +298,7 @@ async function discoverActiveMatches(): Promise<WatchTargetMeta[]> {
           const comp = ev.competitions?.[0];
           if (!comp) continue;
           const hasFb = (comp.competitors || []).some(
-            (c: any) =>
+            (c) =>
               String(c.team?.id) === "436" ||
               String(c.team?.displayName || "")
                 .toLowerCase()
@@ -236,12 +306,12 @@ async function discoverActiveMatches(): Promise<WatchTargetMeta[]> {
           );
           if (!hasFb) continue;
           const state = comp.status?.type?.state;
-          const startMs = new Date(comp.date).getTime();
+          const startMs = comp.date ? new Date(comp.date).getTime() : NaN;
           const homeTeam =
-            comp.competitors?.find((c: any) => c.homeAway === "home")?.team
+            comp.competitors?.find((c) => c.homeAway === "home")?.team
               ?.displayName || "";
           const awayTeam =
-            comp.competitors?.find((c: any) => c.homeAway === "away")?.team
+            comp.competitors?.find((c) => c.homeAway === "away")?.team
               ?.displayName || "";
 
           if (
@@ -272,7 +342,7 @@ async function discoverActiveMatches(): Promise<WatchTargetMeta[]> {
       `https://api-live.euroleague.net/v2/competitions/E/seasons/${seasonCode}/games`,
     );
     if (res.ok) {
-      const json: any = await res.json();
+      const json = (await res.json()) as EuroLeagueGamesListResponse;
       const games = Array.isArray(json.data) ? json.data : [];
       for (const g of games) {
         if (g.local?.club?.code !== "ULK" && g.road?.club?.code !== "ULK") {
@@ -450,7 +520,7 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/devices/register") {
       try {
-        const body: any = await request.json();
+        const body = (await request.json()) as RegisterDeviceBody;
         const deviceId = String(body?.deviceId || "").trim();
         if (!DEVICE_ID_REGEX.test(deviceId)) {
           return jsonResponse(
@@ -574,7 +644,7 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/devices/test-push") {
       try {
-        const body: any = await request.json();
+        const body = (await request.json()) as TestPushBody;
         const deviceId = String(body?.deviceId || "").trim();
         if (!DEVICE_ID_REGEX.test(deviceId)) {
           return jsonResponse(
@@ -657,9 +727,9 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/predictions") {
       try {
-        const body: any = await request.json();
-        const roomCode = normalizeRoomCode(body?.roomCode);
-        const nickname = normalizeNickname(body?.nickname);
+        const body = (await request.json()) as SinglePredictionBody;
+        const roomCode = normalizeRoomCode(body?.roomCode || "");
+        const nickname = normalizeNickname(body?.nickname || "");
         const deviceId = String(body?.deviceId || "").trim();
         const matchId = String(body?.matchId || "").trim();
         const homeScore = Number(body?.homeScore);
@@ -764,9 +834,9 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/predictions/batch") {
       try {
-        const body: any = await request.json();
-        const roomCode = normalizeRoomCode(body?.roomCode);
-        const nickname = normalizeNickname(body?.nickname);
+        const body = (await request.json()) as BatchPredictionBody;
+        const roomCode = normalizeRoomCode(body?.roomCode || "");
+        const nickname = normalizeNickname(body?.nickname || "");
         const deviceId = String(body?.deviceId || "").trim();
         const items: unknown[] = Array.isArray(body?.items)
           ? body.items.slice(0, 50)
@@ -976,7 +1046,7 @@ export default {
       if (request.method === "POST") {
         let finishedMatches: FinishedMatchScore[] = [];
         try {
-          const body: any = await request.json();
+          const body = (await request.json()) as LeaderboardPostBody;
           if (Array.isArray(body?.finishedMatches)) {
             finishedMatches = body.finishedMatches;
           }

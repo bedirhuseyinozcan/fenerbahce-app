@@ -119,17 +119,21 @@ function isFenerbahceName(name: string): boolean {
   return name.toLocaleLowerCase("tr-TR").includes("fenerbah");
 }
 
-function collectFixtureRows(rawFixture: unknown): any[] {
+function isRecordObject(item: unknown): item is Record<string, unknown> {
+  return Boolean(item && typeof item === "object");
+}
+
+function collectFixtureRows(rawFixture: unknown): Record<string, unknown>[] {
   const unwrapped = unwrapLivewireValue(rawFixture);
   if (Array.isArray(unwrapped)) {
-    return unwrapped.filter((item) => item && typeof item === "object");
+    return unwrapped.filter(isRecordObject);
   }
   if (unwrapped && typeof unwrapped === "object") {
-    const rows: any[] = [];
+    const rows: Record<string, unknown>[] = [];
     for (const val of Object.values(unwrapped)) {
       if (Array.isArray(val)) {
         for (const item of val) {
-          if (item && typeof item === "object") rows.push(item);
+          if (isRecordObject(item)) rows.push(item);
         }
       }
     }

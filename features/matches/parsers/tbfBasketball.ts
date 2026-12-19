@@ -53,14 +53,21 @@ export function isFenerbahceTeamName(name?: string | null): boolean {
   return String(name || "").toLocaleLowerCase("tr-TR").includes("fenerbah");
 }
 
+type TbfRawObj = Record<string, unknown>;
+
+function asRecord(val: unknown): TbfRawObj | null {
+  return val && typeof val === "object" ? (val as TbfRawObj) : null;
+}
+
 export function pickLatestTbfLeagueSeason(
-  json: any,
+  json: unknown,
   prefix: TbfCompetitionPrefix,
 ): TbfLeagueMeta | null {
-  const rows = Array.isArray(json?.data) ? json.data : [];
+  const root = asRecord(json);
+  const rows = Array.isArray(root?.data) ? root.data : [];
   if (rows.length === 0) return null;
 
-  const first = rows[0];
+  const first = asRecord(rows[0]);
   const activityId = Number(first?.faaliyet_ID ?? first?.activityId);
   const seasonId = Number(first?.sezon_ID ?? first?.seasonId);
   if (!Number.isFinite(activityId) || !Number.isFinite(seasonId)) return null;
@@ -77,19 +84,24 @@ export function pickLatestTbfLeagueSeason(
 }
 
 export function parseTbfStandingsJson(
-  json: any,
+  json: unknown,
   isWomen: boolean = false,
 ): { standings: TeamStanding[]; fenerbahceTeamProcessId: number | null } {
-  const groups = Array.isArray(json?.data) ? json.data : [];
-  const rows: any[] = [];
+  const root = asRecord(json);
+  const groups = Array.isArray(root?.data) ? root.data : [];
+  const rows: TbfRawObj[] = [];
   for (const g of groups) {
-    if (Array.isArray(g?.standings)) {
-      rows.push(...g.standings);
+    const groupObj = asRecord(g);
+    if (Array.isArray(groupObj?.standings)) {
+      for (const item of groupObj.standings) {
+        const rec = asRecord(item);
+        if (rec) rows.push(rec);
+      }
     }
   }
 
   let fenerbahceTeamProcessId: number | null = null;
-  const standings: TeamStanding[] = rows.map((row: any, idx: number) => {
+  const standings: TeamStanding[] = rows.map((row: TbfRawObj, idx: number) => {
     const rawName = String(row?.takimAdi || "Takım");
     const isFB = isFenerbahceTeamName(rawName);
     const processId = Number(row?.takimIslemId);
@@ -165,14 +177,18 @@ function normalizeScoreValue(raw: unknown): string | null {
 }
 
 export function parseTbfTeamMatchesJson(
-  json: any,
+  json: unknown,
   meta: TbfLeagueMeta,
 ): MatchData[] {
-  const list = Array.isArray(json?.data?.maclar) ? json.data.maclar : [];
+  const root = asRecord(json);
+  const dataObj = asRecord(root?.data);
+  const list = Array.isArray(dataObj?.maclar) ? dataObj.maclar : [];
   const isWomen = meta.prefix === "kbsl";
   const matches: MatchData[] = [];
 
-  for (const item of list) {
+  for (const rawItem of list) {
+    const item = asRecord(rawItem);
+    if (!item) continue;
     const numericId = Math.round(Number(item?.matchId));
     if (!Number.isFinite(numericId) || numericId <= 0) continue;
 
@@ -187,7 +203,7 @@ export function parseTbfTeamMatchesJson(
     const scoreA = normalizeScoreValue(item?.skorA);
     const scoreB = normalizeScoreValue(item?.skorB);
     const status = resolveTbfMatchStatus(
-      item?.durum,
+      typeof item?.durum === "string" ? item.durum : null,
       typeof item?.durumId === "number" ? item.durumId : null,
       typeof item?.isPlayed === "boolean" ? item.isPlayed : null,
       scoreA,
@@ -195,7 +211,9 @@ export function parseTbfTeamMatchesJson(
     );
     const hasScore = status === "live" || status === "finished";
 
-    const rawDate = parseIstanbulLocalIsoToUtc(item?.tarih);
+    const rawDate = parseIstanbulLocalIsoToUtc(
+      typeof item?.tarih === "string" ? item.tarih : undefined,
+    );
     const dateObj = rawDate ? new Date(rawDate) : new Date(NaN);
     const dateStr = formatIstanbulDate(dateObj);
     const timeStr = formatIstanbulTime(dateObj);
@@ -230,18 +248,24 @@ export function parseTbfTeamMatchesJson(
   return matches;
 }
 
-export function parseTbfDailyMatchesJson(json: any): MatchData[] {
-  const groups = Array.isArray(json?.data) ? json.data : [];
+export function parseTbfDailyMatchesJson(json: unknown): MatchData[] {
+  const root = asRecord(json);
+  const groups = Array.isArray(root?.data) ? root.data : [];
   const matches: MatchData[] = [];
 
-  for (const group of groups) {
+  for (const rawGroup of groups) {
+    const group = asRecord(rawGroup);
     const items = Array.isArray(group?.matches) ? group.matches : [];
-    for (const item of items) {
+    for (const rawItem of items) {
+      const item = asRecord(rawItem);
+      if (!item) continue;
       const code = String(item?.activityCode || "").toLowerCase();
       if (code !== "bsl" && code !== "kbsl") continue;
 
-      const rawHome = String(item?.homeTeam?.name || "").trim();
-      const rawAway = String(item?.awayTeam?.name || "").trim();
+      const homeTeamObj = asRecord(item?.homeTeam);
+      const awayTeamObj = asRecord(item?.awayTeam);
+      const rawHome = String(homeTeamObj?.name || "").trim();
+      const rawAway = String(awayTeamObj?.name || "").trim();
       const isFBHome = isFenerbahceTeamName(rawHome);
       const isFBAway = isFenerbahceTeamName(rawAway);
       if (!isFBHome && !isFBAway) continue;
@@ -250,14 +274,20 @@ export function parseTbfDailyMatchesJson(json: any): MatchData[] {
       if (!Number.isFinite(numericId) || numericId <= 0) continue;
 
       const isWomen = code === "kbsl";
-      const scoreA = normalizeScoreValue(item?.homeTeam?.score);
-      const scoreB = normalizeScoreValue(item?.awayTeam?.score);
-      const rawDate = parseIstanbulLocalIsoToUtc(item?.matchDate);
+      const scoreA = normalizeScoreValue(homeTeamObj?.score);
+      const scoreB = normalizeScoreValue(awayTeamObj?.score);
+      const rawDate = parseIstanbulLocalIsoToUtc(
+        typeof item?.matchDate === "string" ? item.matchDate : undefined,
+      );
       const startMs = rawDate ? Date.parse(rawDate) : NaN;
       const nowMs = Date.now();
 
       let status = resolveTbfMatchStatus(
-        item?.matchStatus ?? item?.durum,
+        typeof item?.matchStatus === "string"
+          ? item.matchStatus
+          : typeof item?.durum === "string"
+            ? item.durum
+            : null,
         typeof item?.matchStatusId === "number" ? item.matchStatusId : null,
         typeof item?.isPlayed === "boolean" ? item.isPlayed : null,
         scoreA,
@@ -292,10 +322,10 @@ export function parseTbfDailyMatchesJson(json: any): MatchData[] {
           : "Türkiye Sigorta BSL",
         round: String(item?.week || "").trim() || "Lig Maçı",
         homeTeam: formatTbfNameTr(rawHome, isWomen),
-        homeLogo: isFBHome ? "fener.png" : String(item?.homeTeam?.logoUrl || "") || undefined,
+        homeLogo: isFBHome ? "fener.png" : String(homeTeamObj?.logoUrl || "") || undefined,
         homeScore: hasScore ? scoreA ?? "0" : null,
         awayTeam: formatTbfNameTr(rawAway, isWomen),
-        awayLogo: isFBAway ? "fener.png" : String(item?.awayTeam?.logoUrl || "") || undefined,
+        awayLogo: isFBAway ? "fener.png" : String(awayTeamObj?.logoUrl || "") || undefined,
         awayScore: hasScore ? scoreB ?? "0" : null,
         date: dateStr !== "Invalid Date" ? dateStr : "",
         time: timeStr !== "Invalid Date" ? timeStr : String(item?.matchTime || "18:00"),
@@ -321,11 +351,12 @@ const BASKETBALL_STARTING_SLOTS: { x: number; y: number; pos: string }[] = [
 ];
 
 export function buildBasketballLineup(
-  startersRaw: any[],
-  benchRaw: any[],
+  startersRaw: unknown[],
+  benchRaw: unknown[],
   coachName: string = "",
 ): Lineup {
-  const startingXI: Player[] = startersRaw.slice(0, 5).map((p, idx) => {
+  const startingXI: Player[] = startersRaw.slice(0, 5).map((rawP, idx) => {
+    const p = asRecord(rawP);
     const slot = BASKETBALL_STARTING_SLOTS[idx] || { x: 50, y: 50, pos: "G" };
     const pts = Number(p?.points ?? p?.Points ?? 0);
     const ast = Number(p?.assists ?? p?.Assistances ?? 0);
@@ -343,7 +374,8 @@ export function buildBasketballLineup(
     };
   });
 
-  const substitutes: LineupSubstitute[] = benchRaw.map((p, idx) => {
+  const substitutes: LineupSubstitute[] = benchRaw.map((rawP, idx) => {
+    const p = asRecord(rawP);
     const pts = Number(p?.points ?? p?.Points ?? 0);
     const reb = Number(p?.totalRebounds ?? p?.TotalRebounds ?? 0);
     const ast = Number(p?.assists ?? p?.Assistances ?? 0);
@@ -400,9 +432,11 @@ function formatCoachName(raw: string): string {
 }
 
 export function buildBasketballTeamStats(
-  homeTotal: any,
-  awayTotal: any,
+  homeTotalRaw: unknown,
+  awayTotalRaw: unknown,
 ): MatchStat[] {
+  const homeTotal = asRecord(homeTotalRaw);
+  const awayTotal = asRecord(awayTotalRaw);
   if (!homeTotal || !awayTotal) return [];
   const stats: MatchStat[] = [];
 
@@ -521,14 +555,17 @@ function classifyTbfBasketballPosition(
 }
 
 export function parseTbfRosterJson(
-  json: any,
+  json: unknown,
   branch: AthleteBranch,
   sourceLabel: string,
 ): Athlete[] {
-  const rows = Array.isArray(json?.data) ? json.data : [];
+  const root = asRecord(json);
+  const rows = Array.isArray(root?.data) ? root.data : [];
   const list: Athlete[] = [];
 
-  for (const p of rows) {
+  for (const rawP of rows) {
+    const p = asRecord(rawP);
+    if (!p) continue;
     const first = String(p?.firstName || "").trim();
     const last = String(p?.lastName || "").trim();
     const name = `${first} ${last}`.trim();

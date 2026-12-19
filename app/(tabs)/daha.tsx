@@ -12,7 +12,7 @@ import { triggerSelectionHaptic } from "@/utils/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Constants from "expo-constants";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { type ComponentProps, useCallback, useMemo, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -57,7 +57,17 @@ export default function DahaFazlaScreen() {
     };
   }, [refreshTick]);
 
-  const menuSections = [
+  const menuSections: {
+    title: string;
+    items: {
+      id: string;
+      title: string;
+      subtitle: string;
+      icon: ComponentProps<typeof Ionicons>["name"];
+      iconColor: string;
+      onPress: () => void;
+    }[];
+  }[] = [
     {
       title: "KULÜP & İÇERİK",
       items: [
@@ -67,7 +77,7 @@ export default function DahaFazlaScreen() {
           subtitle: "Süper Lig, BSL, KBSL, EuroLeague ve Avrupa tabloları",
           icon: "trophy",
           iconColor: "#FFA000",
-          onPress: () => router.push("/puan-durumu" as any),
+          onPress: () => router.push("/puan-durumu"),
         },
         {
           id: "derbi-merkezi",
@@ -75,7 +85,7 @@ export default function DahaFazlaScreen() {
           subtitle: "GS, BJK ve TS karşısında tüm zamanlar galibiyet üstünlüğü",
           icon: "flame",
           iconColor: "#EF4444",
-          onPress: () => router.push("/derbi-merkezi" as any),
+          onPress: () => router.push("/derbi-merkezi"),
         },
         {
           id: "tarih-arsivi",
@@ -83,7 +93,7 @@ export default function DahaFazlaScreen() {
           subtitle: "1907'den bugüne kupalar, tarihi derbiler ve Avrupa zaferleri",
           icon: "library",
           iconColor: "#10B981",
-          onPress: () => router.push("/tarih-arsivi" as any),
+          onPress: () => router.push("/tarih-arsivi"),
         },
         {
           id: "haberler",
@@ -91,7 +101,7 @@ export default function DahaFazlaScreen() {
           subtitle: "A Spor, NTV Spor, Hürriyet, Habertürk, CNN Türk, AA & Fotomaç",
           icon: "newspaper",
           iconColor: "#3B82F6",
-          onPress: () => router.push("/haberler" as any),
+          onPress: () => router.push("/haberler"),
         },
       ],
     },
@@ -141,7 +151,7 @@ export default function DahaFazlaScreen() {
           { backgroundColor: brand.navy, borderColor: brand.yellow },
         ]}
         activeOpacity={0.85}
-        onPress={() => router.push("/sporcular" as any)}
+        onPress={() => router.push("/sporcular")}
       >
         <View style={styles.bannerLeft}>
           <Text style={[styles.bannerTag, { color: brand.yellow }]}>
@@ -221,7 +231,7 @@ export default function DahaFazlaScreen() {
           <Text style={[styles.cardHeading, { color: theme.accent, marginBottom: 0 }]}>
             🏆 ARKADAŞ TAHMİN LİGİ PUANIN
           </Text>
-          <TouchableOpacity onPress={() => router.push("/tahmin-ligi" as any)}>
+          <TouchableOpacity onPress={() => router.push("/tahmin-ligi")}>
             <Text style={{ fontSize: 12, fontWeight: "bold", color: theme.accent }}>
               Oda & Sıralama →
             </Text>
@@ -272,7 +282,7 @@ export default function DahaFazlaScreen() {
             borderColor: theme.border,
           },
         ]}
-        onPress={() => router.push("/bildirimler" as any)}
+        onPress={() => router.push("/bildirimler")}
         activeOpacity={0.8}
       >
         <View
@@ -334,7 +344,7 @@ export default function DahaFazlaScreen() {
                   ]}
                 >
                   <Ionicons
-                    name={item.icon as any}
+                    name={item.icon}
                     size={22}
                     color={item.iconColor}
                   />

@@ -2,6 +2,7 @@ import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
 import { triggerSelectionHaptic } from "@/utils/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import type { Href } from "expo-router";
 import type React from "react";
 import { memo, useMemo } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -12,13 +13,13 @@ interface QuickActionItem {
   icon: React.ComponentProps<typeof Ionicons>["name"];
   iconColor: string;
   bgColor: string;
-  route: string;
+  route: Href;
 }
 
 export const QuickActionsGrid = memo(function QuickActionsGrid({
   onNavigate,
 }: {
-  onNavigate: (route: string) => void;
+  onNavigate: (route: Href) => void;
 }) {
   const { theme } = useAppTheme();
 

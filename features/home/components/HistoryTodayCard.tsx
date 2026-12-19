@@ -80,7 +80,7 @@ export const HistoryTodayCard = memo(function HistoryTodayCard() {
       <TouchableOpacity
         onPress={() => {
           triggerSelectionHaptic();
-          router.push("/tarih-arsivi" as any);
+          router.push("/tarih-arsivi");
         }}
         style={styles.archiveLinkBtn}
         activeOpacity={0.8}
