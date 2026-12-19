@@ -474,6 +474,52 @@ export function buildBasketballTeamStats(
   return stats;
 }
 
+function classifyTbfBasketballPosition(
+  p: Record<string, unknown>,
+  branch: AthleteBranch,
+): { position: string; category: "Gard" | "Forvet/Pivot" } {
+  const rawPos = String(
+    p?.position ?? p?.positionName ?? p?.mevki ?? p?.role ?? "",
+  ).trim();
+  const posLower = rawPos.toLocaleLowerCase("tr-TR");
+
+  if (
+    posLower.includes("gard") ||
+    posLower.includes("guard") ||
+    posLower.includes("pg") ||
+    posLower.includes("sg") ||
+    posLower.includes("oyun kurucu") ||
+    posLower.includes("şutör")
+  ) {
+    return { position: rawPos || "Gard", category: "Gard" };
+  }
+
+  if (
+    posLower.includes("pivot") ||
+    posLower.includes("center") ||
+    posLower.includes("forvet") ||
+    posLower.includes("forward") ||
+    posLower.includes("pf") ||
+    posLower.includes("sf") ||
+    posLower.includes("uzun") ||
+    posLower === "c"
+  ) {
+    return { position: rawPos || "Forvet/Pivot", category: "Forvet/Pivot" };
+  }
+
+  const heightRaw = parseFloat(String(p?.height ?? "").replace(",", "."));
+  if (Number.isFinite(heightRaw) && heightRaw > 0) {
+    const heightCm = heightRaw < 3 ? heightRaw * 100 : heightRaw;
+    const threshold = branch === "Kadın Basketbol" ? 184 : 197;
+    if (heightCm >= threshold) {
+      return { position: "Forvet / Pivot", category: "Forvet/Pivot" };
+    }
+    return { position: "Gard", category: "Gard" };
+  }
+
+  return { position: "Basketbolcu", category: "Forvet/Pivot" };
+}
+
 export function parseTbfRosterJson(
   json: any,
   branch: AthleteBranch,
@@ -500,12 +546,17 @@ export function parseTbfRosterJson(
           .replace(/(^|\s)([a-zçğıöşü])/g, (_m, sp, ch) => `${sp}${ch.toLocaleUpperCase("tr-TR")}`)
       : undefined;
 
+    const { position, category } = classifyTbfBasketballPosition(
+      p as Record<string, unknown>,
+      branch,
+    );
+
     list.push({
       id: `tbf-p-${p?.personId ?? name}`,
       number: Number.isFinite(jerseyNum) ? jerseyNum : 0,
       name,
-      position: "Basketbolcu",
-      category: jerseyNum <= 15 ? "Gard" : "Forvet/Pivot",
+      position,
+      category,
       country,
       branch,
       image: String(p?.playerPhoto || "").trim() || undefined,

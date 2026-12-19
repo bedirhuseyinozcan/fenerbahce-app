@@ -1,5 +1,6 @@
 import { Radius } from "@/constants/theme";
 import { type ThemeMode, useAppTheme } from "@/context/ThemeContext";
+import { useMiniPlayerInset } from "@/hooks/useMiniPlayerInset";
 import { useFixturesQuery } from "@/hooks/useSportsQueries";
 import {
   calculatePredictionStats,
@@ -9,6 +10,7 @@ import { getNotificationPrefs } from "@/services/notificationPrefs";
 import { openInAppUrl } from "@/utils/browser";
 import { triggerSelectionHaptic } from "@/utils/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import Constants from "expo-constants";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
@@ -28,6 +30,8 @@ const THEME_OPTIONS: { key: ThemeMode; label: string; icon: string }[] = [
 export default function DahaFazlaScreen() {
   const router = useRouter();
   const { theme, brand, mode, setMode } = useAppTheme();
+  const miniPlayerInset = useMiniPlayerInset();
+  const appVersion = Constants.expoConfig?.version ?? "1.1.0";
 
   const { data: matches = [] } = useFixturesQuery();
   const [refreshTick, setRefreshTick] = useState(0);
@@ -55,40 +59,8 @@ export default function DahaFazlaScreen() {
 
   const menuSections = [
     {
-      title: "BİLDİRİM & TAKİP",
+      title: "KULÜP & İÇERİK",
       items: [
-        {
-          id: "tahmin-ligi",
-          title: "Arkadaş Tahmin Ligi & Oda Sıralaması",
-          subtitle:
-            "Oda kodu oluştur, arkadaşlarınla skor tahmininde yarış & paylaş",
-          icon: "podium",
-          iconColor: theme.accent,
-          onPress: () => router.push("/tahmin-ligi" as any),
-        },
-        {
-          id: "bildirimler",
-          title: "Bildirim Merkezi & Maç Hatırlatmaları",
-          subtitle:
-            "1 saat / 15 dk yerel uyarılar, branş matrisi, gizli ntfy & Worker",
-          icon: "notifications",
-          iconColor: "#F59E0B",
-          onPress: () => router.push("/bildirimler" as any),
-        },
-      ],
-    },
-    {
-      title: "KULÜP & SPORCULAR",
-      items: [
-        {
-          id: "sporcular",
-          title: "Tüm Branş Kadroları",
-          subtitle:
-            "Futbol, Basketbol, Voleybol (Erkek & Kadın) canlı sporcu kadroları",
-          icon: "people",
-          iconColor: theme.accent,
-          onPress: () => router.push("/sporcular" as any),
-        },
         {
           id: "puan-durumu",
           title: "Canlı Puan Durumları",
@@ -157,7 +129,10 @@ export default function DahaFazlaScreen() {
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: theme.background }]}
-      contentContainerStyle={styles.contentContainer}
+      contentContainerStyle={[
+        styles.contentContainer,
+        { paddingBottom: 40 + miniPlayerInset },
+      ]}
       showsVerticalScrollIndicator={false}
     >
       <TouchableOpacity
@@ -392,7 +367,7 @@ export default function DahaFazlaScreen() {
 
       <View style={styles.footerContainer}>
         <Text style={[styles.footerText, { color: theme.secondaryText }]}>
-          Fenerbahçe 1907 • v1.1.0 (Expo SDK 57)
+          Fenerbahçe 1907 • v{appVersion} (Expo SDK 57)
         </Text>
         <Text
           style={[

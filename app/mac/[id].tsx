@@ -6,6 +6,7 @@ import { MatchLineupsTab } from "@/features/matches/components/MatchLineupsTab";
 import { MatchStatsTab } from "@/features/matches/components/MatchStatsTab";
 import { MatchTimeline } from "@/features/matches/components/MatchTimeline";
 import { ScorePredictionCard } from "@/features/matches/components/ScorePredictionCard";
+import { useMiniPlayerInset } from "@/hooks/useMiniPlayerInset";
 import { useMatchDetailQuery } from "@/hooks/useSportsQueries";
 import {
   getPredictionForMatch,
@@ -13,19 +14,19 @@ import {
 } from "@/services/fanEngagementService";
 import { resolveMatchStatus } from "@/services/fixtureService";
 import { syncPredictionToWorker } from "@/services/predictionLeagueService";
-import type { PredictionData } from "@/types";
+import type { MatchDetailData, PredictionData } from "@/types";
 import {
   triggerSelectionHaptic,
   triggerSuccessHaptic,
 } from "@/utils/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -35,10 +36,27 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type ActiveTab = "ozet" | "kadrolar" | "istatistikler";
 
+function getDefaultPrediction(match?: MatchDetailData): {
+  home: number;
+  away: number;
+} {
+  const isFbHome = match
+    ? match.homeTeam.toLocaleLowerCase("tr-TR").includes("fenerbah")
+    : true;
+  if (match?.branch === "Basketbol") {
+    return isFbHome ? { home: 84, away: 78 } : { home: 78, away: 84 };
+  }
+  if (match?.branch === "Voleybol") {
+    return isFbHome ? { home: 3, away: 1 } : { home: 1, away: 3 };
+  }
+  return isFbHome ? { home: 2, away: 0 } : { home: 0, away: 2 };
+}
+
 export default function MatchDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const miniPlayerInset = useMiniPlayerInset();
   const { theme, brand } = useAppTheme();
 
   const matchKey = id || "1";
@@ -53,7 +71,11 @@ export default function MatchDetailScreen() {
 
   const { data: match, isLoading, refetch } = useMatchDetailQuery(matchKey);
 
+  const prevFbScoreRef = useRef<number | null>(null);
+  const hasEditedPredRef = useRef(false);
+
   useEffect(() => {
+    hasEditedPredRef.current = false;
     const existingPred = getPredictionForMatch(matchKey);
     if (existingPred) {
       setSavedPred(existingPred);
@@ -68,13 +90,20 @@ export default function MatchDetailScreen() {
     setShowGoalAlert(false);
   }, [matchKey]);
 
-  const prevFbScoreRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!match || savedPred || hasEditedPredRef.current) return;
+    const defaults = getDefaultPrediction(match);
+    setPredHome(defaults.home);
+    setPredAway(defaults.away);
+  }, [match, savedPred]);
+
   useEffect(() => {
     prevFbScoreRef.current = null;
   }, [matchKey]);
 
   useEffect(() => {
     if (!match) return;
+    if (match.branch === "Basketbol") return;
     const isLiveNow = resolveMatchStatus(match) === "live";
     if (!isLiveNow) return;
 
@@ -139,10 +168,12 @@ export default function MatchDetailScreen() {
   const resolvedStatus = resolveMatchStatus(match);
   const isLive = resolvedStatus === "live";
   const isFinished = resolvedStatus === "finished";
+  const maxPredScore =
+    match.branch === "Basketbol" ? 200 : match.branch === "Voleybol" ? 3 : 15;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar style="light" />
 
       <MatchHeroHeader
         match={match}
@@ -154,6 +185,7 @@ export default function MatchDetailScreen() {
 
       <GoalAlertBanner
         visible={showGoalAlert}
+        branch={match.branch}
         scoreText={`${match.homeTeam} ${match.homeScore ?? "0"} - ${match.awayScore ?? "0"} ${match.awayTeam}`}
         onDismiss={() => setShowGoalAlert(false)}
       />
@@ -205,7 +237,7 @@ export default function MatchDetailScreen() {
 
       <ScrollView
         style={styles.contentScrollView}
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{ paddingBottom: 40 + miniPlayerInset }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -301,12 +333,23 @@ export default function MatchDetailScreen() {
               savedPred={savedPred}
               syncNote={predSyncNote || undefined}
               onOpenLeague={() => router.push("/tahmin-ligi" as any)}
-              onChangeHome={(delta) =>
-                setPredHome((v) => Math.max(0, v + delta))
-              }
-              onChangeAway={(delta) =>
-                setPredAway((v) => Math.max(0, v + delta))
-              }
+              onChangeHome={(delta) => {
+                hasEditedPredRef.current = true;
+                setPredHome((v) =>
+                  Math.min(maxPredScore, Math.max(0, v + delta)),
+                );
+              }}
+              onChangeAway={(delta) => {
+                hasEditedPredRef.current = true;
+                setPredAway((v) =>
+                  Math.min(maxPredScore, Math.max(0, v + delta)),
+                );
+              }}
+              onSetScores={(h, a) => {
+                hasEditedPredRef.current = true;
+                setPredHome(Math.min(maxPredScore, Math.max(0, h)));
+                setPredAway(Math.min(maxPredScore, Math.max(0, a)));
+              }}
               onSave={handleSavePrediction}
             />
 

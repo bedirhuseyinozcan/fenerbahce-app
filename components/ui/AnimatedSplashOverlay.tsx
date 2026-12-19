@@ -37,70 +37,70 @@ export const AnimatedSplashOverlay = memo(function AnimatedSplashOverlay({
 
   useEffect(() => {
     logoOpacity.value = withTiming(1, {
-      duration: 360,
+      duration: 240,
       easing: Easing.out(Easing.cubic),
     });
     logoScale.value = withSpring(1, {
-      damping: 13,
-      stiffness: 150,
-      mass: 0.9,
+      damping: 14,
+      stiffness: 180,
+      mass: 0.85,
     });
 
     outerRingOpacity.value = withSequence(
-      withDelay(80, withTiming(0.5, { duration: 420, easing: Easing.out(Easing.quad) })),
-      withTiming(0.22, { duration: 550, easing: Easing.inOut(Easing.ease) }),
+      withDelay(40, withTiming(0.5, { duration: 280, easing: Easing.out(Easing.quad) })),
+      withTiming(0.22, { duration: 320, easing: Easing.inOut(Easing.ease) }),
     );
     outerRingScale.value = withDelay(
-      60,
-      withTiming(1.16, { duration: 920, easing: Easing.out(Easing.cubic) }),
+      40,
+      withTiming(1.16, { duration: 560, easing: Easing.out(Easing.cubic) }),
     );
 
     innerRingOpacity.value = withDelay(
-      120,
-      withTiming(0.65, { duration: 420, easing: Easing.out(Easing.quad) }),
+      80,
+      withTiming(0.65, { duration: 280, easing: Easing.out(Easing.quad) }),
     );
     innerRingScale.value = withDelay(
-      100,
-      withSpring(1, { damping: 14, stiffness: 120 }),
+      70,
+      withSpring(1, { damping: 14, stiffness: 150 }),
     );
 
     shimmerOpacity.value = withDelay(
-      280,
+      180,
       withSequence(
-        withTiming(0.65, { duration: 140 }),
-        withTiming(0, { duration: 360 }),
+        withTiming(0.65, { duration: 100 }),
+        withTiming(0, { duration: 240 }),
       ),
     );
     shimmerX.value = withDelay(
-      280,
-      withTiming(150, { duration: 500, easing: Easing.inOut(Easing.cubic) }),
+      180,
+      withTiming(150, { duration: 340, easing: Easing.inOut(Easing.cubic) }),
     );
 
     textOpacity.value = withDelay(
-      240,
-      withTiming(1, { duration: 380, easing: Easing.out(Easing.cubic) }),
+      150,
+      withTiming(1, { duration: 260, easing: Easing.out(Easing.cubic) }),
     );
     textTranslateY.value = withDelay(
-      240,
-      withTiming(0, { duration: 420, easing: Easing.out(Easing.cubic) }),
+      150,
+      withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) }),
     );
     dividerScaleX.value = withDelay(
-      340,
-      withTiming(1, { duration: 360, easing: Easing.out(Easing.cubic) }),
+      210,
+      withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) }),
     );
 
     containerOpacity.value = withDelay(
-      1180,
-      withTiming(0, { duration: 340, easing: Easing.in(Easing.cubic) }),
+      680,
+      withTiming(0, { duration: 260, easing: Easing.in(Easing.cubic) }),
     );
     containerScale.value = withDelay(
-      1180,
-      withTiming(1.06, { duration: 340, easing: Easing.in(Easing.cubic) }),
+      680,
+      withTiming(1.05, { duration: 260, easing: Easing.in(Easing.cubic) }),
     );
 
     const finishTimer = setTimeout(() => {
       onFinish();
-    }, 1540);
+    }, 960);
 
     return () => {
       clearTimeout(finishTimer);

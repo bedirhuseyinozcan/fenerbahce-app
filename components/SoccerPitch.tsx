@@ -69,11 +69,15 @@ export default function SoccerPitch({
             {selectedPlayer.position})
             {typeof selectedPlayer.goals === "number" &&
             selectedPlayer.goals > 0
-              ? ` • ⚽ ${selectedPlayer.goals} Gol`
+              ? isBasketball
+                ? ` • 🏀 ${selectedPlayer.goals} Sayı`
+                : ` • ⚽ ${selectedPlayer.goals} Gol`
               : ""}
             {typeof selectedPlayer.assists === "number" &&
             selectedPlayer.assists > 0
-              ? ` • 👟 ${selectedPlayer.assists} Asist`
+              ? isBasketball
+                ? ` • 🎯 ${selectedPlayer.assists} Asist`
+                : ` • 👟 ${selectedPlayer.assists} Asist`
               : ""}
           </Text>
         </View>
@@ -173,8 +177,10 @@ export default function SoccerPitch({
                   <View style={styles.eventBadgesRow}>
                     {hasGoals ? (
                       <View style={styles.goalBadge}>
-                        <Text style={styles.badgeEmoji}>⚽</Text>
-                        {player.goals! > 1 ? (
+                        <Text style={styles.badgeEmoji}>
+                          {isBasketball ? "🏀" : "⚽"}
+                        </Text>
+                        {isBasketball || player.goals! > 1 ? (
                           <Text style={styles.badgeCountText}>
                             {player.goals}
                           </Text>
@@ -183,16 +189,24 @@ export default function SoccerPitch({
                     ) : null}
                     {hasAssists ? (
                       <View style={styles.assistBadge}>
-                        <MaterialCommunityIcons
-                          name="shoe-cleat"
-                          size={11}
-                          color={brand.navy}
-                        />
-                        {player.assists! > 1 ? (
+                        {isBasketball ? (
                           <Text style={styles.badgeCountText}>
-                            {player.assists}
+                            A{player.assists}
                           </Text>
-                        ) : null}
+                        ) : (
+                          <>
+                            <MaterialCommunityIcons
+                              name="shoe-cleat"
+                              size={11}
+                              color={brand.navy}
+                            />
+                            {player.assists! > 1 ? (
+                              <Text style={styles.badgeCountText}>
+                                {player.assists}
+                              </Text>
+                            ) : null}
+                          </>
+                        )}
                       </View>
                     ) : null}
                   </View>

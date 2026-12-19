@@ -1,6 +1,7 @@
 import CloudinaryImage from "@/components/CloudinaryImage";
 import { LivePill, LivePulseDot } from "@/components/ui/LivePulseDot";
 import { HeroSkeleton } from "@/components/ui/Skeleton";
+import { STADIUM_BANNER_URL } from "@/constants/media";
 import { useAppTheme } from "@/context/ThemeContext";
 import {
   isSameIstanbulCalendarDay,
@@ -224,7 +225,7 @@ export const HomeMatchHero = memo(function HomeMatchHero({
     >
       <Image
         source={{
-          uri: "https://media.fenerbahce.org/getmedia/5c3702c2-d352-45e3-b09e-7341857c50be/stad.jpg",
+          uri: STADIUM_BANNER_URL,
         }}
         style={styles.heroImage}
         contentFit="cover"

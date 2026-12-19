@@ -1,6 +1,7 @@
 import CloudinaryImage from "@/components/CloudinaryImage";
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
+import { useMiniPlayerInset } from "@/hooks/useMiniPlayerInset";
 import { useFixturesQuery, useStandingsQuery } from "@/hooks/useSportsQueries";
 import { resolveMatchStatus } from "@/services/fixtureService";
 import { triggerSelectionHaptic } from "@/utils/haptics";
@@ -77,6 +78,7 @@ const RIVAL_RECORDS: RivalRecord[] = [
 export default function DerbiMerkeziScreen() {
   const router = useRouter();
   const { theme, brand } = useAppTheme();
+  const miniPlayerInset = useMiniPlayerInset();
 
   const [selectedRival, setSelectedRival] = useState<"gs" | "bjk" | "ts">("gs");
   const { data: fixtures = [] } = useFixturesQuery();
@@ -144,7 +146,10 @@ export default function DerbiMerkeziScreen() {
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: theme.background }]}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: 40 + miniPlayerInset },
+      ]}
       showsVerticalScrollIndicator={false}
     >
       <Stack.Screen

@@ -1,6 +1,7 @@
 import { AthleteCardSkeleton } from "@/components/ui/Skeleton";
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
+import { useMiniPlayerInset } from "@/hooks/useMiniPlayerInset";
 import { useAthletesQuery } from "@/hooks/useSportsQueries";
 import { LIVE_ROSTER_BRANCHES } from "@/services/athleteService";
 import type { Athlete, AthleteBranch } from "@/types";
@@ -100,6 +101,7 @@ const AthleteListCard = memo(function AthleteListCard({
 
 export default function SporcularScreen() {
   const { theme, brand } = useAppTheme();
+  const miniPlayerInset = useMiniPlayerInset();
 
   const [selectedBranch, setSelectedBranch] = useState<AthleteBranch>("Futbol");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tümü");
@@ -148,13 +150,13 @@ export default function SporcularScreen() {
   }, [selectedBranch]);
 
   const filteredAthletes = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim().toLocaleLowerCase("tr-TR");
     return athletes.filter((a) => {
       const matchesCategory =
         selectedCategory === "Tümü" || a.category === selectedCategory;
       const matchesSearch =
         !q ||
-        a.name.toLowerCase().includes(q) ||
+        a.name.toLocaleLowerCase("tr-TR").includes(q) ||
         String(a.number).includes(q);
       return matchesCategory && matchesSearch;
     });
@@ -331,7 +333,10 @@ export default function SporcularScreen() {
         <FlatList
           data={filteredAthletes}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: 40 + miniPlayerInset },
+          ]}
           showsVerticalScrollIndicator={false}
           initialNumToRender={12}
           maxToRenderPerBatch={10}

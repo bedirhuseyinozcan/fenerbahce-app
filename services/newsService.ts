@@ -1,3 +1,4 @@
+import { STADIUM_BANNER_URL } from "@/constants/media";
 import { getNotificationPrefs } from "@/services/notificationPrefs";
 import type { NewsData } from "@/types";
 import { formatIstanbulDate, formatIstanbulTime } from "@/utils/dateTime";
@@ -70,8 +71,7 @@ const NEWS_FEED_SOURCES: NewsFeedSpec[] = [
   },
 ];
 
-const DEFAULT_NEWS_IMAGE =
-  "https://media.fenerbahce.org/getmedia/5c3702c2-d352-45e3-b09e-7341857c50be/stad.jpg";
+const DEFAULT_NEWS_IMAGE = STADIUM_BANNER_URL;
 const PERSISTENT_NEWS_KEY = "fb_persisted_news_v2";
 const NEWS_TTL_MS = 2 * 60 * 1000;
 

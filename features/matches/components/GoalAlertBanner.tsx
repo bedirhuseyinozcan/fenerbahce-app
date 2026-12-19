@@ -12,15 +12,18 @@ import Animated, {
 interface GoalAlertBannerProps {
   visible: boolean;
   scoreText: string;
+  branch?: string;
   onDismiss: () => void;
 }
 
 export function GoalAlertBanner({
   visible,
   scoreText,
+  branch = "Futbol",
   onDismiss,
 }: GoalAlertBannerProps) {
   const { brand } = useAppTheme();
+  const isVolleyball = branch === "Voleybol";
 
   useEffect(() => {
     if (!visible) return;
@@ -43,10 +46,12 @@ export function GoalAlertBanner({
         style={[styles.card, { borderColor: brand.navy }]}
       >
         <View style={styles.leftRow}>
-          <Text style={styles.emoji}>⚽</Text>
+          <Text style={styles.emoji}>{isVolleyball ? "🏐" : "⚽"}</Text>
           <View style={{ flex: 1 }}>
             <Text style={[styles.title, { color: brand.navy }]}>
-              GOOOL! FENERBAHÇE ATTI!
+              {isVolleyball
+                ? "SET FENERBAHÇE'NİN!"
+                : "GOOOL! FENERBAHÇE ATTI!"}
             </Text>
             <Text style={[styles.subtitle, { color: brand.navy }]}>
               {scoreText}

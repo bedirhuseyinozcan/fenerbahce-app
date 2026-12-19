@@ -275,4 +275,75 @@ describe("tbfBasketball parser", () => {
     expect(formatTbfNameTr("FENERBAHÇE TARFİN", false)).toBe("Fenerbahçe Beko");
     expect(formatTbfNameTr("FENERBAHÇE TARFİN", true)).toBe("Fenerbahçe Opet");
   });
+
+  it("classifies TBF roster positions by explicit position or height instead of jersey number", () => {
+    const roster = parseTbfRosterJson(
+      {
+        data: [
+          {
+            personId: 201,
+            firstName: "Scottie",
+            lastName: "Wilbekin",
+            jerseyNo: "30",
+            position: "Oyun Kurucu",
+            height: 188,
+          },
+          {
+            personId: 202,
+            firstName: "Sertaç",
+            lastName: "Şanlı",
+            jerseyNo: "5",
+            height: 213,
+          },
+          {
+            personId: 203,
+            firstName: "Alperi",
+            lastName: "Onar",
+            jerseyNo: "99",
+            height: 170,
+          },
+        ],
+      },
+      "Basketbol",
+      "BSL",
+    );
+
+    expect(roster.find((p) => p.name === "Scottie Wilbekin")?.category).toBe(
+      "Gard",
+    );
+    expect(roster.find((p) => p.name === "Sertaç Şanlı")?.category).toBe(
+      "Forvet/Pivot",
+    );
+    expect(roster.find((p) => p.name === "Alperi Onar")?.category).toBe("Gard");
+
+    const womenRoster = parseTbfRosterJson(
+      {
+        data: [
+          {
+            personId: 301,
+            firstName: "Tilbe",
+            lastName: "Şenyürek",
+            jerseyNo: "4",
+            height: 192,
+          },
+          {
+            personId: 302,
+            firstName: "Olcay",
+            lastName: "Çakır",
+            jerseyNo: "44",
+            height: 180,
+          },
+        ],
+      },
+      "Kadın Basketbol",
+      "KBSL",
+    );
+
+    expect(womenRoster.find((p) => p.name === "Tilbe Şenyürek")?.category).toBe(
+      "Forvet/Pivot",
+    );
+    expect(womenRoster.find((p) => p.name === "Olcay Çakır")?.category).toBe(
+      "Gard",
+    );
+  });
 });

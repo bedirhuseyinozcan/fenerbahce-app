@@ -4,7 +4,7 @@ import { evaluatePredictionResult } from "@/services/fanEngagementService";
 import type { MatchDetailData, PredictionData } from "@/types";
 import { triggerLightHaptic } from "@/utils/haptics";
 import { memo } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 
 interface ScorePredictionCardProps {
   match: MatchDetailData;
@@ -17,8 +17,18 @@ interface ScorePredictionCardProps {
   onOpenLeague?: () => void;
   onChangeHome: (delta: number) => void;
   onChangeAway: (delta: number) => void;
+  onSetScores: (home: number, away: number) => void;
   onSave: () => void;
 }
+
+const VOLLEYBALL_SET_CHIPS: readonly (readonly [number, number])[] = [
+  [3, 0],
+  [3, 1],
+  [3, 2],
+  [2, 3],
+  [1, 3],
+  [0, 3],
+];
 
 export const ScorePredictionCard = memo(function ScorePredictionCard({
   match,
@@ -31,11 +41,24 @@ export const ScorePredictionCard = memo(function ScorePredictionCard({
   onOpenLeague,
   onChangeHome,
   onChangeAway,
+  onSetScores,
   onSave,
 }: ScorePredictionCardProps) {
   const { theme, brand } = useAppTheme();
   const isLocked = isLive || isFinished;
+  const isBasketball = match.branch === "Basketbol";
+  const isVolleyball = match.branch === "Voleybol";
   const evaluation = evaluatePredictionResult(savedPred, match);
+
+  const handleBasketballText = (raw: string, side: "home" | "away") => {
+    const digits = raw.replace(/[^0-9]/g, "");
+    const parsed = digits === "" ? 0 : Math.min(200, Math.max(0, parseInt(digits, 10)));
+    if (side === "home") {
+      onSetScores(parsed, predAway);
+    } else {
+      onSetScores(predHome, parsed);
+    }
+  };
 
   const renderOutcomeBadge = () => {
     if (!savedPred) {
@@ -118,113 +141,285 @@ export const ScorePredictionCard = memo(function ScorePredictionCard({
         {renderOutcomeBadge()}
       </View>
 
-      <View style={styles.predRow}>
-        <View style={styles.predTeamCol}>
-          <Text
-            style={[styles.predTeamLabel, { color: theme.text }]}
-            numberOfLines={1}
-          >
-            {match.homeTeam}
-          </Text>
-          <View style={styles.predStepperRow}>
-            <TouchableOpacity
-              disabled={isLocked}
-              onPress={() => {
-                triggerLightHaptic();
-                onChangeHome(-1);
-              }}
-              style={[
-                styles.stepperBtn,
-                { backgroundColor: brand.navy },
-                isLocked && styles.stepperDisabled,
-              ]}
+      {isVolleyball ? (
+        <View style={styles.volleyWrap}>
+          <View style={styles.volleyHeaderRow}>
+            <Text
+              style={[styles.volleyTeamText, { color: theme.text }]}
+              numberOfLines={1}
             >
-              <Text style={[styles.stepperText, { color: brand.yellow }]}>
-                -
-              </Text>
-            </TouchableOpacity>
+              {match.homeTeam}
+            </Text>
             <Text
               style={[
-                styles.predScoreValue,
+                styles.volleyScorePreview,
                 styles.tabularNumbers,
-                { color: theme.text },
+                { color: theme.accent },
               ]}
             >
-              {predHome}
+              {predHome} - {predAway}
             </Text>
-            <TouchableOpacity
-              disabled={isLocked}
-              onPress={() => {
-                triggerLightHaptic();
-                onChangeHome(1);
-              }}
-              style={[
-                styles.stepperBtn,
-                { backgroundColor: brand.navy },
-                isLocked && styles.stepperDisabled,
-              ]}
-            >
-              <Text style={[styles.stepperText, { color: brand.yellow }]}>
-                +
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        <Text style={[styles.predDash, { color: theme.secondaryText }]}>-</Text>
-
-        <View style={styles.predTeamCol}>
-          <Text
-            style={[styles.predTeamLabel, { color: theme.text }]}
-            numberOfLines={1}
-          >
-            {match.awayTeam}
-          </Text>
-          <View style={styles.predStepperRow}>
-            <TouchableOpacity
-              disabled={isLocked}
-              onPress={() => {
-                triggerLightHaptic();
-                onChangeAway(-1);
-              }}
-              style={[
-                styles.stepperBtn,
-                { backgroundColor: brand.navy },
-                isLocked && styles.stepperDisabled,
-              ]}
-            >
-              <Text style={[styles.stepperText, { color: brand.yellow }]}>
-                -
-              </Text>
-            </TouchableOpacity>
             <Text
               style={[
-                styles.predScoreValue,
-                styles.tabularNumbers,
+                styles.volleyTeamText,
+                styles.volleyTeamRight,
                 { color: theme.text },
               ]}
+              numberOfLines={1}
             >
-              {predAway}
+              {match.awayTeam}
             </Text>
-            <TouchableOpacity
-              disabled={isLocked}
-              onPress={() => {
-                triggerLightHaptic();
-                onChangeAway(1);
-              }}
-              style={[
-                styles.stepperBtn,
-                { backgroundColor: brand.navy },
-                isLocked && styles.stepperDisabled,
-              ]}
-            >
-              <Text style={[styles.stepperText, { color: brand.yellow }]}>
-                +
-              </Text>
-            </TouchableOpacity>
+          </View>
+          <View style={styles.volleyChipsRow}>
+            {VOLLEYBALL_SET_CHIPS.map(([h, a]) => {
+              const active = predHome === h && predAway === a;
+              return (
+                <TouchableOpacity
+                  key={`${h}-${a}`}
+                  disabled={isLocked}
+                  onPress={() => {
+                    triggerLightHaptic();
+                    onSetScores(h, a);
+                  }}
+                  style={[
+                    styles.volleyChip,
+                    {
+                      backgroundColor: active
+                        ? brand.navy
+                        : theme.surfaceSubtle,
+                      borderColor: active ? brand.yellow : theme.border,
+                    },
+                    isLocked && styles.stepperDisabled,
+                  ]}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.volleyChipText,
+                      styles.tabularNumbers,
+                      { color: active ? brand.yellow : theme.text },
+                    ]}
+                  >
+                    {h} - {a}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </View>
-      </View>
+      ) : isBasketball ? (
+        <View style={styles.predRow}>
+          <View style={styles.predTeamCol}>
+            <Text
+              style={[styles.predTeamLabel, { color: theme.text }]}
+              numberOfLines={1}
+            >
+              {match.homeTeam}
+            </Text>
+            <TextInput
+              value={String(predHome)}
+              onChangeText={(val) => handleBasketballText(val, "home")}
+              keyboardType="number-pad"
+              maxLength={3}
+              editable={!isLocked}
+              selectTextOnFocus
+              style={[
+                styles.bballInput,
+                styles.tabularNumbers,
+                {
+                  color: theme.text,
+                  backgroundColor: theme.inputBg,
+                  borderColor: theme.border,
+                },
+                isLocked && styles.stepperDisabled,
+              ]}
+            />
+            <View style={styles.bballStepRow}>
+              {([-5, -1, 1, 5] as const).map((delta) => (
+                <TouchableOpacity
+                  key={delta}
+                  disabled={isLocked}
+                  onPress={() => {
+                    triggerLightHaptic();
+                    onChangeHome(delta);
+                  }}
+                  style={[
+                    styles.bballStepBtn,
+                    { backgroundColor: brand.navy },
+                    isLocked && styles.stepperDisabled,
+                  ]}
+                >
+                  <Text style={[styles.bballStepText, { color: brand.yellow }]}>
+                    {delta > 0 ? `+${delta}` : delta}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          <Text style={[styles.predDash, { color: theme.secondaryText }]}>
+            -
+          </Text>
+
+          <View style={styles.predTeamCol}>
+            <Text
+              style={[styles.predTeamLabel, { color: theme.text }]}
+              numberOfLines={1}
+            >
+              {match.awayTeam}
+            </Text>
+            <TextInput
+              value={String(predAway)}
+              onChangeText={(val) => handleBasketballText(val, "away")}
+              keyboardType="number-pad"
+              maxLength={3}
+              editable={!isLocked}
+              selectTextOnFocus
+              style={[
+                styles.bballInput,
+                styles.tabularNumbers,
+                {
+                  color: theme.text,
+                  backgroundColor: theme.inputBg,
+                  borderColor: theme.border,
+                },
+                isLocked && styles.stepperDisabled,
+              ]}
+            />
+            <View style={styles.bballStepRow}>
+              {([-5, -1, 1, 5] as const).map((delta) => (
+                <TouchableOpacity
+                  key={delta}
+                  disabled={isLocked}
+                  onPress={() => {
+                    triggerLightHaptic();
+                    onChangeAway(delta);
+                  }}
+                  style={[
+                    styles.bballStepBtn,
+                    { backgroundColor: brand.navy },
+                    isLocked && styles.stepperDisabled,
+                  ]}
+                >
+                  <Text style={[styles.bballStepText, { color: brand.yellow }]}>
+                    {delta > 0 ? `+${delta}` : delta}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.predRow}>
+          <View style={styles.predTeamCol}>
+            <Text
+              style={[styles.predTeamLabel, { color: theme.text }]}
+              numberOfLines={1}
+            >
+              {match.homeTeam}
+            </Text>
+            <View style={styles.predStepperRow}>
+              <TouchableOpacity
+                disabled={isLocked}
+                onPress={() => {
+                  triggerLightHaptic();
+                  onChangeHome(-1);
+                }}
+                style={[
+                  styles.stepperBtn,
+                  { backgroundColor: brand.navy },
+                  isLocked && styles.stepperDisabled,
+                ]}
+              >
+                <Text style={[styles.stepperText, { color: brand.yellow }]}>
+                  -
+                </Text>
+              </TouchableOpacity>
+              <Text
+                style={[
+                  styles.predScoreValue,
+                  styles.tabularNumbers,
+                  { color: theme.text },
+                ]}
+              >
+                {predHome}
+              </Text>
+              <TouchableOpacity
+                disabled={isLocked}
+                onPress={() => {
+                  triggerLightHaptic();
+                  onChangeHome(1);
+                }}
+                style={[
+                  styles.stepperBtn,
+                  { backgroundColor: brand.navy },
+                  isLocked && styles.stepperDisabled,
+                ]}
+              >
+                <Text style={[styles.stepperText, { color: brand.yellow }]}>
+                  +
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <Text style={[styles.predDash, { color: theme.secondaryText }]}>
+            -
+          </Text>
+
+          <View style={styles.predTeamCol}>
+            <Text
+              style={[styles.predTeamLabel, { color: theme.text }]}
+              numberOfLines={1}
+            >
+              {match.awayTeam}
+            </Text>
+            <View style={styles.predStepperRow}>
+              <TouchableOpacity
+                disabled={isLocked}
+                onPress={() => {
+                  triggerLightHaptic();
+                  onChangeAway(-1);
+                }}
+                style={[
+                  styles.stepperBtn,
+                  { backgroundColor: brand.navy },
+                  isLocked && styles.stepperDisabled,
+                ]}
+              >
+                <Text style={[styles.stepperText, { color: brand.yellow }]}>
+                  -
+                </Text>
+              </TouchableOpacity>
+              <Text
+                style={[
+                  styles.predScoreValue,
+                  styles.tabularNumbers,
+                  { color: theme.text },
+                ]}
+              >
+                {predAway}
+              </Text>
+              <TouchableOpacity
+                disabled={isLocked}
+                onPress={() => {
+                  triggerLightHaptic();
+                  onChangeAway(1);
+                }}
+                style={[
+                  styles.stepperBtn,
+                  { backgroundColor: brand.navy },
+                  isLocked && styles.stepperDisabled,
+                ]}
+              >
+                <Text style={[styles.stepperText, { color: brand.yellow }]}>
+                  +
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
 
       {!isLocked && (
         <TouchableOpacity
@@ -364,6 +559,72 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   leagueLinkText: {
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  volleyWrap: {
+    marginVertical: 6,
+    gap: 10,
+  },
+  volleyHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  volleyTeamText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  volleyTeamRight: {
+    textAlign: "right",
+  },
+  volleyScorePreview: {
+    fontSize: 18,
+    fontWeight: "900",
+    paddingHorizontal: 8,
+  },
+  volleyChipsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    justifyContent: "center",
+  },
+  volleyChip: {
+    width: "30%",
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    alignItems: "center",
+  },
+  volleyChipText: {
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  bballInput: {
+    width: 66,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    textAlign: "center",
+    fontSize: 20,
+    fontWeight: "900",
+    marginBottom: 6,
+  },
+  bballStepRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  bballStepBtn: {
+    paddingHorizontal: 7,
+    paddingVertical: 5,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bballStepText: {
     fontSize: 11,
     fontWeight: "800",
   },

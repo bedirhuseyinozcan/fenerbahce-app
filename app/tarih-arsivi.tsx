@@ -1,5 +1,6 @@
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
+import { useMiniPlayerInset } from "@/hooks/useMiniPlayerInset";
 import {
   fenerbahceHistoryEvents,
   getTodayHistoricalEvent,
@@ -108,6 +109,7 @@ const HistoryEventCard = memo(function HistoryEventCard({
 
 export default function TarihArsiviScreen() {
   const { theme, brand } = useAppTheme();
+  const miniPlayerInset = useMiniPlayerInset();
   const [selectedCategory, setSelectedCategory] = useState<
     "Tümü" | HistoricalEvent["category"]
   >("Tümü");
@@ -117,15 +119,15 @@ export default function TarihArsiviScreen() {
   const featuredToday = useMemo(() => getTodayHistoricalEvent(), []);
 
   const filteredEvents = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim().toLocaleLowerCase("tr-TR");
     return fenerbahceHistoryEvents
       .filter((ev) => {
         const matchesCat =
           selectedCategory === "Tümü" || ev.category === selectedCategory;
         const matchesQuery =
           !q ||
-          ev.title.toLowerCase().includes(q) ||
-          ev.description.toLowerCase().includes(q) ||
+          ev.title.toLocaleLowerCase("tr-TR").includes(q) ||
+          ev.description.toLocaleLowerCase("tr-TR").includes(q) ||
           String(ev.year).includes(q);
         return matchesCat && matchesQuery;
       })
@@ -237,7 +239,10 @@ export default function TarihArsiviScreen() {
       <FlatList
         data={filteredEvents}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: 48 + miniPlayerInset },
+        ]}
         showsVerticalScrollIndicator={false}
         initialNumToRender={10}
         maxToRenderPerBatch={8}

@@ -18,6 +18,9 @@ export const MatchLineupsTab = memo(function MatchLineupsTab({
     "home",
   );
 
+  const isBasketball = match.branch === "Basketbol";
+  const isVolleyball = match.branch === "Voleybol";
+
   const currentLineup =
     selectedTeamLineup === "home" ? match.homeLineup : match.awayLineup;
   const hasConfirmedLineup =
@@ -145,7 +148,10 @@ export const MatchLineupsTab = memo(function MatchLineupsTab({
                   fontWeight: "bold",
                 }}
               >
-                Teknik Direktör: {currentLineup.coach}
+                {isBasketball || isVolleyball
+                  ? "Baş Antrenör:"
+                  : "Teknik Direktör:"}{" "}
+                {currentLineup.coach}
               </Text>
             </View>
           ) : null}
@@ -208,7 +214,9 @@ export const MatchLineupsTab = memo(function MatchLineupsTab({
                           ]}
                         >
                           <Text style={{ fontSize: 10, color: theme.text }}>
-                            ⚽{sub.goals > 1 ? ` ${sub.goals}` : ""}
+                            {isBasketball
+                              ? `🏀 ${sub.goals}`
+                              : `⚽${sub.goals > 1 ? ` ${sub.goals}` : ""}`}
                           </Text>
                         </View>
                       ) : null}
@@ -219,12 +227,7 @@ export const MatchLineupsTab = memo(function MatchLineupsTab({
                             { backgroundColor: "#FFD700" },
                           ]}
                         >
-                          <MaterialCommunityIcons
-                            name="shoe-cleat"
-                            size={11}
-                            color={brand.navy}
-                          />
-                          {sub.assists > 1 ? (
+                          {isBasketball ? (
                             <Text
                               style={{
                                 fontSize: 9,
@@ -232,9 +235,28 @@ export const MatchLineupsTab = memo(function MatchLineupsTab({
                                 color: brand.navy,
                               }}
                             >
-                              {sub.assists}
+                              🎯 {sub.assists}
                             </Text>
-                          ) : null}
+                          ) : (
+                            <>
+                              <MaterialCommunityIcons
+                                name="shoe-cleat"
+                                size={11}
+                                color={brand.navy}
+                              />
+                              {sub.assists > 1 ? (
+                                <Text
+                                  style={{
+                                    fontSize: 9,
+                                    fontWeight: "800",
+                                    color: brand.navy,
+                                  }}
+                                >
+                                  {sub.assists}
+                                </Text>
+                              ) : null}
+                            </>
+                          )}
                         </View>
                       ) : null}
                       <Text

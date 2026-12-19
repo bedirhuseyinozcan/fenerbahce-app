@@ -1,5 +1,6 @@
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
+import { useMiniPlayerInset } from "@/hooks/useMiniPlayerInset";
 import { useFixturesQuery } from "@/hooks/useSportsQueries";
 import {
   evaluatePredictionResult,
@@ -45,6 +46,7 @@ import {
 
 export default function TahminLigiScreen() {
   const { theme, brand } = useAppTheme();
+  const miniPlayerInset = useMiniPlayerInset();
   const router = useRouter();
   const { data: matches = [], refetch: refetchFixtures } = useFixturesQuery();
 
@@ -202,7 +204,10 @@ export default function TahminLigiScreen() {
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: theme.background }]}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: 48 + miniPlayerInset },
+      ]}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl

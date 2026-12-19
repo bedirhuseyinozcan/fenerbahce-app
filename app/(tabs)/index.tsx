@@ -7,6 +7,7 @@ import { HomeNewsSection } from "@/features/home/components/HomeNewsSection";
 import { HomeStandingsPreview } from "@/features/home/components/HomeStandingsPreview";
 import { LiveNowTicker } from "@/features/home/components/LiveNowTicker";
 import { QuickActionsGrid } from "@/features/home/components/QuickActionsGrid";
+import { useMiniPlayerInset } from "@/hooks/useMiniPlayerInset";
 import {
   useFixturesQuery,
   useKadikoyWeatherQuery,
@@ -33,6 +34,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 export default function TabOneScreen() {
   const { theme, brand } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const miniPlayerInset = useMiniPlayerInset();
   const router = useRouter();
 
   const [selectedHeroBranch, setSelectedHeroBranch] = useState<
@@ -251,7 +253,7 @@ export default function TabOneScreen() {
         onPressSeeAll={handleOpenNews}
       />
 
-      <View style={{ height: 48 }} />
+      <View style={{ height: 48 + miniPlayerInset }} />
     </ScrollView>
   );
 }

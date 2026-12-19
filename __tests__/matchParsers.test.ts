@@ -240,6 +240,61 @@ describe("computeMatchMomentum", () => {
     expect(momentum!.homeScore).toBeGreaterThan(58);
     expect(momentum!.label).toBe("Ev Sahibi Baskın");
   });
+
+  it("extracts percentages cleanly for basketball stats and inverts turnovers", () => {
+    const momentum = computeMatchMomentum(
+      [
+        {
+          label: "2 Sayı İsabeti",
+          homeValue: "26/40 (%65)",
+          awayValue: "18/40 (%45)",
+          homePercentage: 59,
+        },
+        {
+          label: "Asist",
+          homeValue: "24",
+          awayValue: "14",
+          homePercentage: 63,
+        },
+        {
+          label: "Top Kaybı",
+          homeValue: "8",
+          awayValue: "16",
+          homePercentage: 33,
+        },
+      ],
+      [],
+    );
+
+    expect(momentum).not.toBeNull();
+    expect(momentum!.homeScore + momentum!.awayScore).toBe(100);
+    expect(momentum!.homeScore).toBeGreaterThan(58);
+    expect(momentum!.label).toBe("Ev Sahibi Baskın");
+  });
+
+  it("computes momentum for volleyball set and point stats", () => {
+    const momentum = computeMatchMomentum(
+      [
+        {
+          label: "Set Skoru",
+          homeValue: "3",
+          awayValue: "1",
+          homePercentage: 75,
+        },
+        {
+          label: "Toplam Sayı",
+          homeValue: "98",
+          awayValue: "78",
+          homePercentage: 56,
+        },
+      ],
+      [],
+    );
+
+    expect(momentum).not.toBeNull();
+    expect(momentum!.homeScore + momentum!.awayScore).toBe(100);
+    expect(momentum!.homeScore).toBeGreaterThan(50);
+  });
 });
 
 describe("resolveLineupCollisions", () => {

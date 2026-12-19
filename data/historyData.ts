@@ -301,13 +301,18 @@ export const fenerbahceHistoryEvents: HistoricalEvent[] = [
   },
 ];
 
+let istanbulDayMonthFormatter: Intl.DateTimeFormat | null = null;
+
 function getIstanbulDayMonth(now: Date): { day: number; month: number } {
   try {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: "Europe/Istanbul",
-      day: "numeric",
-      month: "numeric",
-    }).formatToParts(now);
+    if (!istanbulDayMonthFormatter) {
+      istanbulDayMonthFormatter = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Europe/Istanbul",
+        day: "numeric",
+        month: "numeric",
+      });
+    }
+    const parts = istanbulDayMonthFormatter.formatToParts(now);
     const day = Number(parts.find((p) => p.type === "day")?.value);
     const month = Number(parts.find((p) => p.type === "month")?.value);
     if (Number.isFinite(day) && Number.isFinite(month)) {

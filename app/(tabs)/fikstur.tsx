@@ -4,6 +4,7 @@ import { RetryEmptyState } from "@/components/ui/RetryEmptyState";
 import { MatchCardSkeleton } from "@/components/ui/Skeleton";
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
+import { useMiniPlayerInset } from "@/hooks/useMiniPlayerInset";
 import { useFixturesQuery } from "@/hooks/useSportsQueries";
 import {
   invalidateFullFixturesCooldown,
@@ -36,6 +37,7 @@ export default function FiksturScreen() {
   const router = useRouter();
   const { theme, brand } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const miniPlayerInset = useMiniPlayerInset();
 
   const [selectedBranch, setSelectedBranch] = useState("Tümü");
   const [basketSubFilter, setBasketSubFilter] = useState("all");
@@ -313,7 +315,7 @@ export default function FiksturScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={[
             styles.listContent,
-            { paddingBottom: insets.bottom + 20 },
+            { paddingBottom: insets.bottom + 20 + miniPlayerInset },
           ]}
           showsVerticalScrollIndicator={false}
           initialNumToRender={8}

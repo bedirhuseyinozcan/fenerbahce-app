@@ -1,5 +1,6 @@
 import CloudinaryImage from "@/components/CloudinaryImage";
 import { LivePill } from "@/components/ui/LivePulseDot";
+import { STADIUM_BANNER_URL } from "@/constants/media";
 import { useAppTheme } from "@/context/ThemeContext";
 import {
   isMatchReminderScheduled,
@@ -83,7 +84,7 @@ export const MatchHeroHeader = memo(function MatchHeroHeader({
     >
       <Image
         source={{
-          uri: "https://media.fenerbahce.org/getmedia/5c3702c2-d352-45e3-b09e-7341857c50be/stad.jpg",
+          uri: STADIUM_BANNER_URL,
         }}
         style={styles.heroBackground}
         contentFit="cover"

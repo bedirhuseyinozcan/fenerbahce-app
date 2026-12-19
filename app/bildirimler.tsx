@@ -1,5 +1,6 @@
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
+import { useMiniPlayerInset } from "@/hooks/useMiniPlayerInset";
 import { useFixturesQuery } from "@/hooks/useSportsQueries";
 import {
   getNtfyTopic,
@@ -44,6 +45,7 @@ import {
 
 export default function BildirimlerScreen() {
   const { theme, brand } = useAppTheme();
+  const miniPlayerInset = useMiniPlayerInset();
   const { data: matches = [] } = useFixturesQuery();
 
   const [prefs, setPrefs] = useState<NotificationPreferences>(
@@ -56,6 +58,7 @@ export default function BildirimlerScreen() {
   const [workerStatusMsg, setWorkerStatusMsg] = useState("");
   const [pushTokenStatus, setPushTokenStatus] = useState("");
   const [busyWorker, setBusyWorker] = useState(false);
+  const [showAdvancedWorker, setShowAdvancedWorker] = useState(false);
 
   useEffect(() => {
     getNotificationPermissionStatus().then((perm) => {
@@ -182,7 +185,10 @@ export default function BildirimlerScreen() {
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: theme.background }]}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: 48 + miniPlayerInset },
+      ]}
       showsVerticalScrollIndicator={false}
     >
       <Stack.Screen
@@ -298,9 +304,18 @@ export default function BildirimlerScreen() {
         </Text>
         {(
           [
-            { key: "Futbol", label: "⚽ Futbol (Süper Lig & Avrupa)" },
-            { key: "Basketbol", label: "🏀 Basketbol (EuroLeague)" },
-            { key: "Voleybol", label: "🏐 Voleybol (Sultanlar Ligi)" },
+            {
+              key: "Futbol",
+              label: "⚽ Futbol (Süper Lig & Avrupa • Canlı Push + Hatırlatma)",
+            },
+            {
+              key: "Basketbol",
+              label: "🏀 Basketbol (EuroLeague & BSL • Canlı Push + Hatırlatma)",
+            },
+            {
+              key: "Voleybol",
+              label: "🏐 Voleybol (Sultanlar Ligi • Yerel Hatırlatma)",
+            },
           ] as const
         ).map((item, idx, arr) => (
           <View
@@ -345,36 +360,49 @@ export default function BildirimlerScreen() {
               key: "kickoffAndFullTime",
               label: "🏁 Başlama, Devre & Maç Sonucu",
             },
-            { key: "lineups", label: "📋 İlk 11 Açıklandığında" },
+            {
+              key: "lineups",
+              label: "📋 İlk 11 Bildirimi (Yakında)",
+              disabled: true,
+            },
             {
               key: "quarterAndSetEnds",
-              label: "🏀 Basketbol Çeyrek / Voleybol Set Sonu",
+              label: "🏀 Basketbol Çeyrek Sonları",
             },
           ] as const
-        ).map((item, idx, arr) => (
-          <View
-            key={item.key}
-            style={[
-              styles.switchRow,
-              { borderBottomColor: theme.divider },
-              idx === arr.length - 1 && { borderBottomWidth: 0 },
-            ]}
-          >
-            <Text style={[styles.switchLabel, { color: theme.text }]}>
-              {item.label}
-            </Text>
-            <Switch
-              value={prefs.events[item.key]}
-              onValueChange={(v) =>
-                updatePrefs({
-                  events: { ...prefs.events, [item.key]: v },
-                })
-              }
-              trackColor={{ false: theme.muted, true: brand.navyLight }}
-              thumbColor={prefs.events[item.key] ? brand.yellow : "#f4f3f4"}
-            />
-          </View>
-        ))}
+        ).map((item, idx, arr) => {
+          const isItemDisabled = "disabled" in item && item.disabled;
+          return (
+            <View
+              key={item.key}
+              style={[
+                styles.switchRow,
+                { borderBottomColor: theme.divider },
+                idx === arr.length - 1 && { borderBottomWidth: 0 },
+                isItemDisabled && { opacity: 0.55 },
+              ]}
+            >
+              <Text style={[styles.switchLabel, { color: theme.text }]}>
+                {item.label}
+              </Text>
+              <Switch
+                value={isItemDisabled ? false : prefs.events[item.key]}
+                disabled={isItemDisabled}
+                onValueChange={(v) =>
+                  updatePrefs({
+                    events: { ...prefs.events, [item.key]: v },
+                  })
+                }
+                trackColor={{ false: theme.muted, true: brand.navyLight }}
+                thumbColor={
+                  !isItemDisabled && prefs.events[item.key]
+                    ? brand.yellow
+                    : "#f4f3f4"
+                }
+              />
+            </View>
+          );
+        })}
       </View>
 
       <View
@@ -447,28 +475,59 @@ export default function BildirimlerScreen() {
         ]}
       >
         <Text style={[styles.cardTitle, { color: theme.accent }]}>
-          ☁️ CLOUDFLARE MAÇ MOTORU (OPSİYONEL)
+          ☁️ CANLI MAÇ MOTORU (CLOUDFLARE)
         </Text>
         <Text style={[styles.desc, { color: theme.secondaryText }]}>
-          Repo içindeki `worker/` projesini ücretsiz Cloudflare hesabına deploy
-          ettikten sonra Worker URL'ni buraya girip cihaz tercihlerini eşitle.
+          {prefs.workerBaseUrl.trim()
+            ? `Aktif sunucu: ${prefs.workerBaseUrl.trim().replace(/^https?:\/\//, "")}`
+            : "Varsayılan sunucu yapılandırılmamış."}
         </Text>
-        <TextInput
-          value={prefs.workerBaseUrl}
-          onChangeText={(val) => updatePrefs({ workerBaseUrl: val })}
-          placeholder="https://fenerbahce-match-engine.fb-bedir.workers.dev"
-          placeholderTextColor={theme.secondaryText}
-          autoCapitalize="none"
-          autoCorrect={false}
+
+        <TouchableOpacity
+          onPress={() => {
+            triggerSelectionHaptic();
+            setShowAdvancedWorker((v) => !v);
+          }}
           style={[
-            styles.input,
-            {
-              borderColor: theme.border,
-              backgroundColor: theme.inputBg,
-              color: theme.text,
-            },
+            styles.advancedToggleBtn,
+            { borderColor: theme.border, backgroundColor: theme.surfaceSubtle },
           ]}
-        />
+          activeOpacity={0.8}
+        >
+          <Text style={[styles.advancedToggleText, { color: theme.text }]}>
+            ⚙️ Gelişmiş Sunucu Ayarları
+          </Text>
+          <Ionicons
+            name={showAdvancedWorker ? "chevron-up" : "chevron-down"}
+            size={16}
+            color={theme.secondaryText}
+          />
+        </TouchableOpacity>
+
+        {showAdvancedWorker && (
+          <View style={styles.advancedWorkerBox}>
+            <Text style={[styles.desc, { color: theme.secondaryText }]}>
+              Kendi Cloudflare Worker deploy URL&apos;ini kullanmak istersen
+              aşağıdan güncelleyebilirsin.
+            </Text>
+            <TextInput
+              value={prefs.workerBaseUrl}
+              onChangeText={(val) => updatePrefs({ workerBaseUrl: val })}
+              placeholder="https://fenerbahce-match-engine.fb-bedir.workers.dev"
+              placeholderTextColor={theme.secondaryText}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={[
+                styles.input,
+                {
+                  borderColor: theme.border,
+                  backgroundColor: theme.inputBg,
+                  color: theme.text,
+                },
+              ]}
+            />
+          </View>
+        )}
         <View style={styles.btnRow}>
           <TouchableOpacity
             disabled={busyWorker}
@@ -621,5 +680,22 @@ const styles = StyleSheet.create({
     marginTop: 10,
     fontSize: 12,
     fontWeight: "600",
+  },
+  advancedToggleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 8,
+  },
+  advancedToggleText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  advancedWorkerBox: {
+    marginTop: 2,
   },
 });

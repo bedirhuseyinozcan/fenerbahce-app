@@ -2,6 +2,7 @@ import { RetryEmptyState } from "@/components/ui/RetryEmptyState";
 import { NewsCardSkeleton } from "@/components/ui/Skeleton";
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
+import { useMiniPlayerInset } from "@/hooks/useMiniPlayerInset";
 import { useNewsQuery } from "@/hooks/useSportsQueries";
 import type { NewsData } from "@/types";
 import { openInAppUrl } from "@/utils/browser";
@@ -88,6 +89,7 @@ const NewsListCard = memo(function NewsListCard({ item }: { item: NewsData }) {
 
 export default function HaberlerScreen() {
   const { theme, brand } = useAppTheme();
+  const miniPlayerInset = useMiniPlayerInset();
   const [selectedCategory, setSelectedCategory] = useState("TÜMÜ");
   const [selectedSource, setSelectedSource] = useState("TÜMÜ");
   const [refreshing, setRefreshing] = useState(false);
@@ -228,8 +230,11 @@ export default function HaberlerScreen() {
       ) : (
         <FlatList
           data={filteredNews}
-          keyExtractor={(item, index) => `${item.id}-${index}`}
-          contentContainerStyle={styles.listContainer}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={[
+            styles.listContainer,
+            { paddingBottom: 40 + miniPlayerInset },
+          ]}
           showsVerticalScrollIndicator={false}
           initialNumToRender={10}
           maxToRenderPerBatch={8}
