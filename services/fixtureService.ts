@@ -49,13 +49,23 @@ export {
 export type { EuroLeagueDateFields };
 
 const FIXTURES_CACHE_TTL_MS = 30 * 1000;
+const FULL_FIXTURES_COOLDOWN_MS = 10 * 60 * 1000;
+const EUROLEAGUE_GAMES_CACHE_TTL_MS = 60 * 1000;
 const PERSISTENT_FIXTURES_KEY = "fb_persisted_live_fixtures_v9";
 const ACTIVE_WINDOW_BEFORE_MS = 25 * 60 * 1000;
 const ACTIVE_WINDOW_AFTER_MS = 3.5 * 60 * 60 * 1000;
 
 let cachedFixtures: MatchData[] | null = null;
 let lastFetchTimestamp = 0;
+let lastFullFetchTimestamp = 0;
 let inFlightFixturesPromise: Promise<MatchData[]> | null = null;
+let cachedEuroLeagueGames: {
+  seasonCode: string;
+  data: EuroLeagueGamesResponseDto;
+  ts: number;
+} | null = null;
+let inFlightEuroLeagueGamesPromise: Promise<EuroLeagueGamesResponseDto | null> | null =
+  null;
 const lastGoodByBranch = new Map<string, MatchData[]>();
 const emptyEspnCompetitionCache = new Map<string, number>();
 const EMPTY_ESPN_COMP_TTL_MS = 6 * 60 * 60 * 1000;
@@ -69,6 +79,47 @@ const tbfLeagueMetaCache = new Map<
 >();
 
 const TBF_META_TTL_MS = 12 * 60 * 60 * 1000;
+
+export function invalidateFullFixturesCooldown(): void {
+  lastFullFetchTimestamp = 0;
+}
+
+export async function fetchEuroLeagueGamesCached(
+  seasonCode: string = getEuroLeagueSeasonCode(),
+  forceRefresh: boolean = false,
+): Promise<EuroLeagueGamesResponseDto | null> {
+  if (
+    !forceRefresh &&
+    cachedEuroLeagueGames &&
+    cachedEuroLeagueGames.seasonCode === seasonCode &&
+    Date.now() - cachedEuroLeagueGames.ts < EUROLEAGUE_GAMES_CACHE_TTL_MS
+  ) {
+    return cachedEuroLeagueGames.data;
+  }
+
+  if (inFlightEuroLeagueGamesPromise) {
+    return inFlightEuroLeagueGamesPromise;
+  }
+
+  inFlightEuroLeagueGamesPromise = (async () => {
+    try {
+      const data = await safeFetchJson<EuroLeagueGamesResponseDto>(
+        `https://api-live.euroleague.net/v2/competitions/E/seasons/${seasonCode}/games`,
+      );
+      if (data && Array.isArray(data.data)) {
+        cachedEuroLeagueGames = { seasonCode, data, ts: Date.now() };
+        return data;
+      }
+      return cachedEuroLeagueGames?.seasonCode === seasonCode
+        ? cachedEuroLeagueGames.data
+        : null;
+    } finally {
+      inFlightEuroLeagueGamesPromise = null;
+    }
+  })();
+
+  return inFlightEuroLeagueGamesPromise;
+}
 
 export function getCachedTvfVolleyballMeta(
   matchId: string,
@@ -478,9 +529,7 @@ async function fetchFootballFixtures(matchMap: Map<string, MatchData>): Promise<
 async function fetchEuroLeagueFixtures(matchMap: Map<string, MatchData>): Promise<void> {
   try {
     const seasonCode = getEuroLeagueSeasonCode();
-    const euroData = await safeFetchJson<EuroLeagueGamesResponseDto>(
-      `https://api-live.euroleague.net/v2/competitions/E/seasons/${seasonCode}/games`,
-    );
+    const euroData = await fetchEuroLeagueGamesCached(seasonCode);
     if (!Array.isArray(euroData?.data)) return;
 
     const fbGames = euroData.data.filter(
@@ -731,6 +780,44 @@ async function fetchVolleyballFixtures(matchMap: Map<string, MatchData>): Promis
   }
 }
 
+function sortFixturesList(allMatches: MatchData[]): MatchData[] {
+  const now = Date.now();
+  const liveMatches = allMatches.filter((m) => m.status === "live");
+
+  const upcoming = allMatches
+    .filter(
+      (m) =>
+        m.status !== "live" &&
+        m.status !== "finished" &&
+        m.homeScore === null &&
+        m.awayScore === null,
+    )
+    .sort((a, b) => {
+      const timeA = a.rawDate
+        ? new Date(a.rawDate).getTime()
+        : now + 999999999;
+      const timeB = b.rawDate
+        ? new Date(b.rawDate).getTime()
+        : now + 999999999;
+      return timeA - timeB;
+    });
+
+  const past = allMatches
+    .filter(
+      (m) =>
+        m.status === "finished" ||
+        (m.status !== "live" &&
+          (m.homeScore !== null || m.awayScore !== null)),
+    )
+    .sort((a, b) => {
+      const timeA = a.rawDate ? new Date(a.rawDate).getTime() : 0;
+      const timeB = b.rawDate ? new Date(b.rawDate).getTime() : 0;
+      return timeB - timeA;
+    });
+
+  return [...liveMatches, ...upcoming, ...past];
+}
+
 export const fetchFixtures = async (
   forceRefresh: boolean = false,
 ): Promise<MatchData[]> => {
@@ -777,45 +864,12 @@ export const fetchFixtures = async (
         }
       }
 
-      const now = Date.now();
-      const liveMatches = allMatches.filter((m) => m.status === "live");
-
-      const upcoming = allMatches
-        .filter(
-          (m) =>
-            m.status !== "live" &&
-            m.status !== "finished" &&
-            m.homeScore === null &&
-            m.awayScore === null,
-        )
-        .sort((a, b) => {
-          const timeA = a.rawDate
-            ? new Date(a.rawDate).getTime()
-            : now + 999999999;
-          const timeB = b.rawDate
-            ? new Date(b.rawDate).getTime()
-            : now + 999999999;
-          return timeA - timeB;
-        });
-
-      const past = allMatches
-        .filter(
-          (m) =>
-            m.status === "finished" ||
-            (m.status !== "live" &&
-              (m.homeScore !== null || m.awayScore !== null)),
-        )
-        .sort((a, b) => {
-          const timeA = a.rawDate ? new Date(a.rawDate).getTime() : 0;
-          const timeB = b.rawDate ? new Date(b.rawDate).getTime() : 0;
-          return timeB - timeA;
-        });
-
-      const result = [...liveMatches, ...upcoming, ...past];
+      const result = sortFixturesList(allMatches);
       if (result.length > 0) {
         const fetchedAt = Date.now();
         cachedFixtures = result;
         lastFetchTimestamp = fetchedAt;
+        lastFullFetchTimestamp = fetchedAt;
         savePersistedFixtures(result, fetchedAt);
       }
       return result;
@@ -828,3 +882,221 @@ export const fetchFixtures = async (
 
   return inFlightFixturesPromise;
 };
+
+export async function refreshActiveFixturesOnly(): Promise<MatchData[]> {
+  const baseList = getCachedFixturesSync();
+  const nowMs = Date.now();
+  if (
+    !baseList ||
+    baseList.length === 0 ||
+    lastFullFetchTimestamp === 0 ||
+    nowMs - lastFullFetchTimestamp >= FULL_FIXTURES_COOLDOWN_MS
+  ) {
+    return fetchFixtures(true);
+  }
+
+  const activeList = baseList.filter(
+    (m) =>
+      resolveMatchStatus(m) === "live" ||
+      (resolveMatchStatus(m) !== "finished" &&
+        isMatchInActiveWindow(m.rawDate, nowMs)),
+  );
+  if (activeList.length === 0) {
+    return baseList;
+  }
+
+  const matchMap = new Map<string, MatchData>();
+  for (const m of baseList) {
+    matchMap.set(m.id, m);
+  }
+
+  const seasonCode = getEuroLeagueSeasonCode();
+  const activeFootball = activeList.filter(
+    (m) => m.branch === "Futbol" && /^\d+$/.test(m.id),
+  );
+  const activeEuroLeague = activeList.filter((m) => m.id.startsWith("el-"));
+  const hasActiveTbf = activeList.some((m) => m.id.startsWith("tbf-"));
+  const activeTvf = activeList.filter((m) => m.id.startsWith("tvf-"));
+
+  const tasks: Promise<void>[] = [];
+
+  for (const m of activeFootball.slice(0, 3)) {
+    tasks.push(
+      (async () => {
+        const slug = m.leagueSlug || "tur.1";
+        const summary = await safeFetchJson<EspnSummaryResponseDto>(
+          `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/summary?event=${m.id}`,
+        );
+        const comp = summary?.header?.competitions?.[0];
+        if (!comp) return;
+        const homeComp = comp.competitors?.find((c) => c.homeAway === "home");
+        const awayComp = comp.competitors?.find((c) => c.homeAway === "away");
+        if (!homeComp || !awayComp) return;
+
+        const state = comp.status?.type?.state;
+        const isLive = state === "in";
+        const isCompleted =
+          comp.status?.type?.completed === true || state === "post";
+        const hasScore = isLive || isCompleted;
+        const status: MatchStatus = isLive
+          ? "live"
+          : isCompleted
+            ? "finished"
+            : "upcoming";
+        const liveClock = isLive
+          ? comp.status?.type?.shortDetail ||
+            comp.status?.displayClock ||
+            "CANLI"
+          : undefined;
+
+        matchMap.set(m.id, {
+          ...m,
+          homeScore: hasScore ? extractEspnScore(homeComp) : m.homeScore,
+          awayScore: hasScore ? extractEspnScore(awayComp) : m.awayScore,
+          status,
+          liveClock,
+        });
+      })(),
+    );
+  }
+
+  for (const m of activeEuroLeague.slice(0, 2)) {
+    const gameCode = parseInt(m.id.replace("el-", ""), 10);
+    if (!Number.isFinite(gameCode)) continue;
+    tasks.push(
+      (async () => {
+        const header = await safeFetchJson<EuroLeagueLiveHeaderDto>(
+          `https://live.euroleague.net/api/Header?gamecode=${gameCode}&seasoncode=${seasonCode}`,
+        );
+        if (!header) return;
+        const liveNow = Boolean(header.Live);
+        const scoreA =
+          header.ScoreA !== undefined && header.ScoreA !== ""
+            ? String(header.ScoreA).trim()
+            : null;
+        const scoreB =
+          header.ScoreB !== undefined && header.ScoreB !== ""
+            ? String(header.ScoreB).trim()
+            : null;
+        const hasScores =
+          scoreA !== null &&
+          scoreB !== null &&
+          (Number(scoreA) > 0 || Number(scoreB) > 0);
+        const quarterStr = String(header.Quarter || "").trim();
+        const remTime = String(header.RemainingPartialTime || "").trim();
+        const clock = liveNow
+          ? [quarterStr ? `${quarterStr}.Ç` : "", remTime]
+              .filter(Boolean)
+              .join(" ") || "CANLI"
+          : undefined;
+
+        let status: MatchStatus = m.status || "upcoming";
+        if (liveNow) {
+          status = "live";
+        } else if (
+          hasScores &&
+          (String(header.GameTime || "").startsWith("40") ||
+            m.status === "finished")
+        ) {
+          status = "finished";
+        }
+
+        matchMap.set(m.id, {
+          ...m,
+          homeScore:
+            liveNow || status === "finished"
+              ? (scoreA ?? m.homeScore)
+              : m.homeScore,
+          awayScore:
+            liveNow || status === "finished"
+              ? (scoreB ?? m.awayScore)
+              : m.awayScore,
+          status,
+          liveClock: clock,
+        });
+      })(),
+    );
+  }
+
+  if (hasActiveTbf) {
+    tasks.push(
+      (async () => {
+        const todayKey = getIstanbulDateKey();
+        const dailyJson = await safeFetchJson<unknown>(
+          `${TBF_API_BASE}/Match/get-daily-matches?matchDate=${todayKey}`,
+        );
+        const dailyMatches = parseTbfDailyMatchesJson(dailyJson);
+        for (const dm of dailyMatches) {
+          matchMap.set(
+            dm.id,
+            mergeMatchPreferringFresh(matchMap.get(dm.id), dm, true),
+          );
+        }
+      })(),
+    );
+  }
+
+  if (activeTvf.length > 0) {
+    const neededLeagues = TVF_VOLLEYBALL_LEAGUES.filter((l) =>
+      activeTvf.some((m) => m.competition === l.competitionLabel),
+    );
+    for (const league of neededLeagues) {
+      tasks.push(
+        (async () => {
+          const res = await safeFetch(
+            `https://tvf.org.tr/lig/${league.slug}?sekme=fikstur`,
+          );
+          if (!res?.ok) return;
+          const html = await res.text();
+          if (!html) return;
+          await yieldToMain();
+          const entries = parseTvfLeagueFixtureHtml(
+            html,
+            league.competitionLabel,
+          );
+          for (const entry of entries) {
+            if (matchMap.has(entry.match.id)) {
+              matchMap.set(entry.match.id, entry.match);
+              tvfVolleyballMeta.set(entry.match.id, {
+                setScores: entry.setScores,
+                setStats: entry.setStats,
+              });
+            }
+          }
+        })(),
+      );
+    }
+  }
+
+  await Promise.all(tasks);
+
+  const patched = sortFixturesList(Array.from(matchMap.values()));
+  if (patched.length > 0) {
+    const fetchedAt = Date.now();
+    cachedFixtures = patched;
+    lastFetchTimestamp = fetchedAt;
+    savePersistedFixtures(patched, fetchedAt);
+  }
+  return patched;
+}
+
+export function fetchFixturesSmart(): Promise<MatchData[]> {
+  const nowMs = Date.now();
+  if (
+    cachedFixtures &&
+    cachedFixtures.length > 0 &&
+    lastFullFetchTimestamp > 0 &&
+    nowMs - lastFullFetchTimestamp < FULL_FIXTURES_COOLDOWN_MS
+  ) {
+    const hasActive = cachedFixtures.some(
+      (m) =>
+        resolveMatchStatus(m) === "live" ||
+        (resolveMatchStatus(m) !== "finished" &&
+          isMatchInActiveWindow(m.rawDate, nowMs)),
+    );
+    if (hasActive) {
+      return refreshActiveFixturesOnly();
+    }
+  }
+  return fetchFixtures(true);
+}

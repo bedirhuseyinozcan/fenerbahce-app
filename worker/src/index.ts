@@ -1,3 +1,4 @@
+import { fetchAggregatedNews } from "./edgeNews";
 import { MatchWatcher } from "./MatchWatcher";
 import {
   computeRoomLeaderboard,
@@ -28,6 +29,33 @@ const CORS_HEADERS: Record<string, string> = {
 const LEGACY_SHARED_NTFY_TOPIC = "fenerbahce-canli-1907";
 const NTFY_TOPIC_REGEX = /^[a-zA-Z0-9_-]{6,64}$/;
 const DEVICE_ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
+
+const ALLOWED_PROXY_HOSTS = new Set([
+  "site.api.espn.com",
+  "site.web.api.espn.com",
+  "api-live.euroleague.net",
+  "live.euroleague.net",
+  "miniappapi.tbf.org.tr",
+  "tvf.org.tr",
+  "www.thesportsdb.com",
+  "api.open-meteo.com",
+  "tr.wikipedia.org",
+  "www.aspor.com.tr",
+  "www.ntvspor.net",
+  "www.hurriyet.com.tr",
+  "www.haberturk.com",
+  "www.cnnturk.com",
+  "www.aa.com.tr",
+  "www.fotomac.com.tr",
+]);
+
+function getDefaultEdgeCache(): Cache | null {
+  try {
+    return (caches as unknown as { default?: Cache }).default ?? null;
+  } catch {
+    return null;
+  }
+}
 
 function jsonResponse(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -175,7 +203,7 @@ function resolveEuroLeagueUtcDate(game: any): string | undefined {
 async function discoverActiveMatches(): Promise<WatchTargetMeta[]> {
   const targets: WatchTargetMeta[] = [];
   const nowMs = Date.now();
-  const windowMs = 60 * 60 * 1000;
+  const windowMs = 90 * 60 * 1000;
 
   const leagues = [
     "tur.1",
@@ -186,58 +214,55 @@ async function discoverActiveMatches(): Promise<WatchTargetMeta[]> {
   await Promise.all(
     leagues.map(async (slug) => {
       const seen = new Set<string>();
-      const endpoints = [
-        `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard`,
-        `https://site.web.api.espn.com/apis/site/v2/sports/soccer/${slug}/teams/436/schedule`,
-      ];
-      for (const ep of endpoints) {
-        try {
-          const res = await fetch(ep);
-          if (!res.ok) continue;
-          const json: any = await res.json();
-          const events = Array.isArray(json.events) ? json.events : [];
-          for (const ev of events) {
-            const matchId = String(ev.id || "");
-            if (!matchId || seen.has(matchId)) continue;
-            const comp = ev.competitions?.[0];
-            if (!comp) continue;
-            const hasFb = (comp.competitors || []).some(
-              (c: any) =>
-                String(c.team?.id) === "436" ||
-                String(c.team?.displayName || "")
-                  .toLowerCase()
-                  .includes("fenerbah"),
-            );
-            if (!hasFb) continue;
-            const state = comp.status?.type?.state;
-            const startMs = new Date(comp.date).getTime();
-            const homeTeam =
-              comp.competitors?.find((c: any) => c.homeAway === "home")?.team
-                ?.displayName || "";
-            const awayTeam =
-              comp.competitors?.find((c: any) => c.homeAway === "away")?.team
-                ?.displayName || "";
+      const ep = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard`;
+      try {
+        const res = await fetch(ep, {
+          headers: { "User-Agent": "Fenerbahce1907App/1.1" },
+        });
+        if (!res.ok) return;
+        const json: any = await res.json();
+        const events = Array.isArray(json.events) ? json.events : [];
+        for (const ev of events) {
+          const matchId = String(ev.id || "");
+          if (!matchId || seen.has(matchId)) continue;
+          const comp = ev.competitions?.[0];
+          if (!comp) continue;
+          const hasFb = (comp.competitors || []).some(
+            (c: any) =>
+              String(c.team?.id) === "436" ||
+              String(c.team?.displayName || "")
+                .toLowerCase()
+                .includes("fenerbah"),
+          );
+          if (!hasFb) continue;
+          const state = comp.status?.type?.state;
+          const startMs = new Date(comp.date).getTime();
+          const homeTeam =
+            comp.competitors?.find((c: any) => c.homeAway === "home")?.team
+              ?.displayName || "";
+          const awayTeam =
+            comp.competitors?.find((c: any) => c.homeAway === "away")?.team
+              ?.displayName || "";
 
-            if (
-              state === "in" ||
-              (state === "pre" &&
-                !Number.isNaN(startMs) &&
-                startMs - nowMs <= windowMs &&
-                startMs - nowMs >= -windowMs * 3)
-            ) {
-              seen.add(matchId);
-              targets.push({
-                matchId,
-                branch: "Futbol",
-                leagueSlug: slug,
-                homeTeam,
-                awayTeam,
-                kickoffMs: Number.isNaN(startMs) ? undefined : startMs,
-              });
-            }
+          if (
+            state === "in" ||
+            (state === "pre" &&
+              !Number.isNaN(startMs) &&
+              startMs - nowMs <= windowMs &&
+              startMs - nowMs >= -windowMs * 3)
+          ) {
+            seen.add(matchId);
+            targets.push({
+              matchId,
+              branch: "Futbol",
+              leagueSlug: slug,
+              homeTeam,
+              awayTeam,
+              kickoffMs: Number.isNaN(startMs) ? undefined : startMs,
+            });
           }
-        } catch {}
-      }
+        }
+      } catch {}
     }),
   );
 
@@ -298,6 +323,111 @@ export default {
         service: "fenerbahce-match-engine",
         timestamp: new Date().toISOString(),
       });
+    }
+
+    if (request.method === "GET" && url.pathname === "/v1/news") {
+      const edgeCache = getDefaultEdgeCache();
+      const cacheKey = new Request("https://edge-cache.internal/v1/news");
+      if (edgeCache) {
+        const cached = await edgeCache.match(cacheKey);
+        if (cached) return cached;
+      }
+
+      const news = await fetchAggregatedNews();
+      const res = new Response(
+        JSON.stringify({
+          ok: true,
+          news,
+          fetchedAt: new Date().toISOString(),
+        }),
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "public, max-age=180",
+            ...CORS_HEADERS,
+          },
+        },
+      );
+      if (edgeCache && news.length > 0) {
+        await edgeCache.put(cacheKey, res.clone()).catch(() => {});
+      }
+      return res;
+    }
+
+    if (request.method === "GET" && url.pathname === "/v1/proxy") {
+      const rawTarget = url.searchParams.get("url") || "";
+      let targetUrl: URL;
+      try {
+        targetUrl = new URL(rawTarget);
+      } catch {
+        return jsonResponse({ ok: false, error: "Geçersiz URL." }, 400);
+      }
+
+      if (
+        targetUrl.protocol !== "https:" ||
+        !ALLOWED_PROXY_HOSTS.has(targetUrl.hostname)
+      ) {
+        return jsonResponse(
+          { ok: false, error: "Bu host için proxy izni yok." },
+          403,
+        );
+      }
+
+      const rawTtl = parseInt(url.searchParams.get("ttl") || "60", 10);
+      const ttl = Number.isFinite(rawTtl)
+        ? Math.min(300, Math.max(15, rawTtl))
+        : 60;
+
+      const edgeCache = getDefaultEdgeCache();
+      const cacheKey = new Request(
+        `https://edge-cache.internal/v1/proxy?url=${encodeURIComponent(targetUrl.toString())}`,
+      );
+      if (edgeCache) {
+        const cached = await edgeCache.match(cacheKey);
+        if (cached) return cached;
+      }
+
+      try {
+        const upstream = await fetch(targetUrl.toString(), {
+          headers: { "User-Agent": "Fenerbahce1907App/1.1" },
+        });
+        if (!upstream.ok) {
+          return jsonResponse(
+            { ok: false, error: `Upstream HTTP ${upstream.status}` },
+            upstream.status,
+          );
+        }
+
+        const finalHost = new URL(upstream.url || targetUrl.toString()).hostname;
+        if (!ALLOWED_PROXY_HOSTS.has(finalHost)) {
+          return jsonResponse(
+            { ok: false, error: "Yönlendirilen host izinli değil." },
+            403,
+          );
+        }
+
+        const bodyBuf = await upstream.arrayBuffer();
+        const contentType =
+          upstream.headers.get("Content-Type") || "application/json; charset=utf-8";
+        const proxyRes = new Response(bodyBuf, {
+          status: 200,
+          headers: {
+            "Content-Type": contentType,
+            "Cache-Control": `public, max-age=${ttl}`,
+            ...CORS_HEADERS,
+          },
+        });
+        if (edgeCache) {
+          await edgeCache.put(cacheKey, proxyRes.clone()).catch(() => {});
+        }
+        return proxyRes;
+      } catch {
+        return jsonResponse(
+          { ok: false, error: "Upstream erişim hatası." },
+          502,
+        );
+      }
     }
 
     if (request.method === "GET" && url.pathname === "/live") {
@@ -626,6 +756,140 @@ export default {
           matchId,
           homeScore,
           awayScore,
+        });
+      } catch {
+        return jsonResponse({ ok: false, error: "Invalid JSON body" }, 400);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/predictions/batch") {
+      try {
+        const body: any = await request.json();
+        const roomCode = normalizeRoomCode(body?.roomCode);
+        const nickname = normalizeNickname(body?.nickname);
+        const deviceId = String(body?.deviceId || "").trim();
+        const items: unknown[] = Array.isArray(body?.items)
+          ? body.items.slice(0, 50)
+          : [];
+
+        if (!roomCode) {
+          return jsonResponse(
+            { ok: false, error: "Geçerli oda kodu gerekli (en az 3 karakter)." },
+            400,
+          );
+        }
+        if (!nickname) {
+          return jsonResponse(
+            { ok: false, error: "Geçerli takma ad gerekli (en az 2 karakter)." },
+            400,
+          );
+        }
+        if (!DEVICE_ID_REGEX.test(deviceId)) {
+          return jsonResponse(
+            { ok: false, error: "Geçerli deviceId zorunludur." },
+            400,
+          );
+        }
+
+        const auth = await verifyOrBindDeviceSecret(
+          env,
+          deviceId,
+          request.headers.get("X-Device-Secret"),
+        );
+        if (!auth.ok) {
+          return jsonResponse({ ok: false, error: auth.error }, auth.status);
+        }
+
+        if (items.length === 0) {
+          return jsonResponse({
+            ok: true,
+            syncedCount: 0,
+            lockedMatchIds: [],
+          });
+        }
+
+        const { results: schedRows } = await env.DB.prepare(
+          "SELECT match_id, kickoff_ms, state FROM match_schedule_cache",
+        )
+          .all<{ match_id: string; kickoff_ms: number; state: string }>()
+          .catch(() => ({ results: [] }));
+        const schedMap = new Map<string, { kickoff_ms: number; state: string }>();
+        for (const r of schedRows || []) {
+          schedMap.set(r.match_id, {
+            kickoff_ms: r.kickoff_ms,
+            state: r.state,
+          });
+        }
+
+        const nowMs = Date.now();
+        const createdAt = new Date(nowMs).toISOString();
+        const statements: D1PreparedStatement[] = [];
+        const lockedMatchIds: string[] = [];
+
+        for (const rawItem of items) {
+          if (!rawItem || typeof rawItem !== "object") continue;
+          const item = rawItem as {
+            matchId?: unknown;
+            homeScore?: unknown;
+            awayScore?: unknown;
+          };
+          const matchId = String(item.matchId || "").trim();
+          const homeScore = Number(item.homeScore);
+          const awayScore = Number(item.awayScore);
+
+          if (
+            !matchId ||
+            matchId.length > 64 ||
+            !Number.isInteger(homeScore) ||
+            !Number.isInteger(awayScore) ||
+            homeScore < 0 ||
+            awayScore < 0 ||
+            homeScore > 200 ||
+            awayScore > 200
+          ) {
+            continue;
+          }
+
+          const sched = schedMap.get(matchId);
+          if (
+            sched &&
+            (sched.state === "in" ||
+              sched.state === "post" ||
+              (sched.kickoff_ms > 0 && nowMs >= sched.kickoff_ms))
+          ) {
+            lockedMatchIds.push(matchId);
+            continue;
+          }
+
+          statements.push(
+            env.DB.prepare(
+              `INSERT INTO predictions (room_code, device_id, nickname, match_id, home_score, away_score, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(room_code, device_id, match_id) DO UPDATE SET
+                 nickname = excluded.nickname,
+                 home_score = excluded.home_score,
+                 away_score = excluded.away_score,
+                 created_at = excluded.created_at`,
+            ).bind(
+              roomCode,
+              deviceId,
+              nickname,
+              matchId,
+              homeScore,
+              awayScore,
+              createdAt,
+            ),
+          );
+        }
+
+        if (statements.length > 0) {
+          await env.DB.batch(statements);
+        }
+
+        return jsonResponse({
+          ok: true,
+          syncedCount: statements.length,
+          lockedMatchIds,
         });
       } catch {
         return jsonResponse({ ok: false, error: "Invalid JSON body" }, 400);

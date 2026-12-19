@@ -21,6 +21,29 @@ import type {
 import { getJson, setJson } from "@/utils/storage";
 
 const LEAGUE_PROFILE_KEY = "fb_prediction_league_profile_v1";
+const SYNCED_PREDICTIONS_KEY = "fb_synced_predictions_v1";
+const PREDICTION_TIMEOUT_MS = 7000;
+
+async function fetchPredictionApi(
+  url: string,
+  init?: RequestInit,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PREDICTION_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function getSyncedPredictionMap(): Record<string, string> {
+  return getJson<Record<string, string>>(SYNCED_PREDICTIONS_KEY) || {};
+}
+
+function setSyncedPredictionMap(map: Record<string, string>): void {
+  setJson(SYNCED_PREDICTIONS_KEY, map);
+}
 
 export function normalizeRoomCode(raw: string): string {
   return String(raw || "")
@@ -189,7 +212,7 @@ export async function syncPredictionToWorker(
   }
 
   try {
-    const res = await fetch(`${baseUrl}/predictions`, {
+    const res = await fetchPredictionApi(`${baseUrl}/predictions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -213,6 +236,9 @@ export async function syncPredictionToWorker(
         message: errJson?.error || `Sunucu HTTP ${res.status} döndü.`,
       };
     }
+    const syncedMap = getSyncedPredictionMap();
+    syncedMap[`${profile.roomCode}:${matchId}`] = `${homeScore}:${awayScore}`;
+    setSyncedPredictionMap(syncedMap);
     return {
       synced: true,
       message: `☁️ ${profile.roomCode} odasına eşitlendi!`,
@@ -246,17 +272,82 @@ export async function syncAllLocalPredictionsToWorker(): Promise<{
     return { syncedCount: 0, message: "Gönderilecek yerel tahmin yok." };
   }
 
+  const syncedMap = getSyncedPredictionMap();
+  const pending = all.filter((p) => {
+    const sig = `${p.homeScore}:${p.awayScore}`;
+    return syncedMap[`${profile.roomCode}:${p.matchId}`] !== sig;
+  });
+
+  if (pending.length === 0) {
+    return {
+      syncedCount: 0,
+      message: `☁️ Tüm tahminler '${profile.roomCode}' odasıyla zaten güncel.`,
+    };
+  }
+
   const deviceId = getOrCreateDeviceId();
   const deviceSecret = getOrCreateDeviceSecret();
-  let syncedCount = 0;
 
+  try {
+    const batchRes = await fetchPredictionApi(`${baseUrl}/predictions/batch`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Device-Secret": deviceSecret,
+      },
+      body: JSON.stringify({
+        roomCode: profile.roomCode,
+        deviceId,
+        nickname: profile.nickname,
+        items: pending.slice(0, 50).map((p) => ({
+          matchId: p.matchId,
+          homeScore: p.homeScore,
+          awayScore: p.awayScore,
+        })),
+      }),
+    });
+
+    if (batchRes.ok) {
+      const batchJson = (await batchRes.json().catch(() => null)) as {
+        syncedCount?: number;
+        lockedMatchIds?: string[];
+      } | null;
+      const lockedSet = new Set(batchJson?.lockedMatchIds || []);
+      for (const p of pending.slice(0, 50)) {
+        if (!lockedSet.has(p.matchId)) {
+          syncedMap[`${profile.roomCode}:${p.matchId}`] =
+            `${p.homeScore}:${p.awayScore}`;
+        }
+      }
+      setSyncedPredictionMap(syncedMap);
+      const syncedCount = batchJson?.syncedCount ?? pending.length;
+      return {
+        syncedCount,
+        message: `☁️ ${syncedCount}/${pending.length} yeni tahmin '${profile.roomCode}' odasına aktarıldı.`,
+      };
+    }
+
+    if (batchRes.status !== 404) {
+      return {
+        syncedCount: 0,
+        message: `Eşitleme başarısız (HTTP ${batchRes.status}).`,
+      };
+    }
+  } catch {
+    return {
+      syncedCount: 0,
+      message: "Worker'a erişilemedi.",
+    };
+  }
+
+  let syncedCount = 0;
   const chunkSize = 8;
-  for (let i = 0; i < all.length; i += chunkSize) {
-    const slice = all.slice(i, i + chunkSize);
+  for (let i = 0; i < pending.length; i += chunkSize) {
+    const slice = pending.slice(i, i + chunkSize);
     const results = await Promise.all(
       slice.map(async (p) => {
         try {
-          const res = await fetch(`${baseUrl}/predictions`, {
+          const res = await fetchPredictionApi(`${baseUrl}/predictions`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -271,7 +362,12 @@ export async function syncAllLocalPredictionsToWorker(): Promise<{
               awayScore: p.awayScore,
             }),
           });
-          return res.ok;
+          if (res.ok) {
+            syncedMap[`${profile.roomCode}:${p.matchId}`] =
+              `${p.homeScore}:${p.awayScore}`;
+            return true;
+          }
+          return false;
         } catch {
           return false;
         }
@@ -279,10 +375,11 @@ export async function syncAllLocalPredictionsToWorker(): Promise<{
     );
     syncedCount += results.filter(Boolean).length;
   }
+  setSyncedPredictionMap(syncedMap);
 
   return {
     syncedCount,
-    message: `☁️ ${syncedCount}/${all.length} tahmin '${profile.roomCode}' odasına aktarıldı.`,
+    message: `☁️ ${syncedCount}/${pending.length} tahmin '${profile.roomCode}' odasına aktarıldı.`,
   };
 }
 
@@ -309,7 +406,7 @@ export async function fetchRoomPredictions(roomCodeInput?: string): Promise<{
   }
 
   try {
-    const res = await fetch(
+    const res = await fetchPredictionApi(
       `${baseUrl}/rooms/${encodeURIComponent(code)}/predictions`,
       {
         headers: {

@@ -4,6 +4,7 @@ import {
   type TbfCompetitionPrefix,
 } from "@/features/matches/parsers/tbfBasketball";
 import {
+  fetchEuroLeagueGamesCached,
   getEuroLeagueSeasonCode,
   resolveTbfLeagueAndTeam,
 } from "@/services/fixtureService";
@@ -12,7 +13,6 @@ import type {
   EspnStandingsEntryDto,
   EspnStandingsResponseDto,
   EuroLeagueClubDto,
-  EuroLeagueGamesResponseDto,
 } from "@/types/api";
 import { yieldToMain } from "@/utils/performance";
 import { safeFetch, safeFetchJson } from "@/utils/safeFetch";
@@ -198,11 +198,8 @@ async function fetchEspnStandingsBySlug(
 async function fetchEuroLeagueStandingsFromGames(): Promise<TeamStanding[]> {
   try {
     const seasonCode = getEuroLeagueSeasonCode();
-    const res = await safeFetch(
-      `https://api-live.euroleague.net/v2/competitions/E/seasons/${seasonCode}/games`,
-    );
-    if (!res?.ok) return [];
-    const json = (await res.json()) as EuroLeagueGamesResponseDto;
+    const json = await fetchEuroLeagueGamesCached(seasonCode);
+    if (!json) return [];
     const games = Array.isArray(json.data) ? json.data : [];
     await yieldToMain();
 

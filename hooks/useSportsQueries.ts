@@ -3,7 +3,7 @@ import {
   getFallbackAthletesByBranch,
 } from "@/services/athleteService";
 import {
-  fetchFixtures,
+  fetchFixturesSmart,
   getCachedFixturesSync,
   getCachedFixturesUpdatedAtSync,
   isMatchInActiveWindow,
@@ -53,7 +53,7 @@ export function useFixturesQuery() {
 
   return useQuery({
     queryKey: ["fixtures"],
-    queryFn: () => fetchFixtures(true),
+    queryFn: () => fetchFixturesSmart(),
     initialData: () => getCachedFixturesSync() ?? undefined,
     initialDataUpdatedAt: () => getCachedFixturesUpdatedAtSync(),
     staleTime: 60_000,

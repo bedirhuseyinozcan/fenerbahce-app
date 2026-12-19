@@ -1,7 +1,9 @@
 import {
   computeReminderTriggers,
+  getAutoTrackedReminders,
   getNotificationPrefs,
   getTrackedMatchReminders,
+  setAutoTrackedReminders,
   setTrackedMatchReminders,
 } from "@/services/notificationPrefs";
 import type { MatchData, NotificationPreferences } from "@/types";
@@ -116,11 +118,23 @@ export async function syncUpcomingMatchReminders(
     const perm = await getNotificationPermissionStatus();
     if (perm !== "granted") return 0;
 
-    await Notifications.cancelAllScheduledNotificationsAsync();
+    const prevAuto = getAutoTrackedReminders();
+    for (const ids of Object.values(prevAuto)) {
+      for (const nid of ids) {
+        try {
+          await Notifications.cancelScheduledNotificationAsync(nid);
+        } catch {}
+      }
+    }
+
+    const manualMap = getTrackedMatchReminders();
     const specs = computeReminderTriggers(matches, prefs);
-    const tracked: Record<string, string[]> = {};
+    const nextAuto: Record<string, string[]> = {};
 
     for (const spec of specs) {
+      if (Array.isArray(manualMap[spec.matchId]) && manualMap[spec.matchId].length > 0) {
+        continue;
+      }
       const notifId = await Notifications.scheduleNotificationAsync({
         content: {
           title: spec.title,
@@ -134,11 +148,11 @@ export async function syncUpcomingMatchReminders(
           channelId: Platform.OS === "android" ? CHANNEL_REMINDERS : undefined,
         },
       });
-      if (!tracked[spec.matchId]) tracked[spec.matchId] = [];
-      tracked[spec.matchId].push(notifId);
+      if (!nextAuto[spec.matchId]) nextAuto[spec.matchId] = [];
+      nextAuto[spec.matchId].push(notifId);
     }
 
-    setTrackedMatchReminders(tracked);
+    setAutoTrackedReminders(nextAuto);
     return specs.length;
   } catch {
     return 0;
@@ -146,24 +160,34 @@ export async function syncUpcomingMatchReminders(
 }
 
 export function isMatchReminderScheduled(matchId: string): boolean {
-  const map = getTrackedMatchReminders();
-  return Array.isArray(map[matchId]) && map[matchId].length > 0;
+  const manual = getTrackedMatchReminders();
+  const auto = getAutoTrackedReminders();
+  return (
+    (Array.isArray(manual[matchId]) && manual[matchId].length > 0) ||
+    (Array.isArray(auto[matchId]) && auto[matchId].length > 0)
+  );
 }
 
 export async function toggleMatchReminder(
   match: MatchData,
 ): Promise<{ scheduled: boolean; message: string }> {
   const map = getTrackedMatchReminders();
-  const existingIds = map[match.id];
+  const autoMap = getAutoTrackedReminders();
+  const existingIds = [
+    ...(Array.isArray(map[match.id]) ? map[match.id] : []),
+    ...(Array.isArray(autoMap[match.id]) ? autoMap[match.id] : []),
+  ];
 
-  if (Array.isArray(existingIds) && existingIds.length > 0) {
+  if (existingIds.length > 0) {
     for (const nid of existingIds) {
       try {
         await Notifications.cancelScheduledNotificationAsync(nid);
       } catch {}
     }
     delete map[match.id];
+    delete autoMap[match.id];
     setTrackedMatchReminders(map);
+    setAutoTrackedReminders(autoMap);
     return { scheduled: false, message: "Maç hatırlatması iptal edildi." };
   }
 

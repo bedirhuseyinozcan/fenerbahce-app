@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
@@ -11,6 +11,8 @@ import {
   formatLeagueShareText,
   generateRoomCode,
   normalizeRoomCode,
+  saveLeagueProfile,
+  syncAllLocalPredictionsToWorker,
 } from "@/services/predictionLeagueService";
 import type { MatchData } from "@/types";
 import { clearMemoryStorage } from "@/utils/storage";
@@ -46,6 +48,11 @@ const upcomingMatch: MatchData = {
 describe("predictionLeagueService", () => {
   beforeEach(() => {
     clearMemoryStorage();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("normalizes and generates valid room codes", () => {
@@ -128,5 +135,28 @@ describe("predictionLeagueService", () => {
     expect(text).toContain("Oda Kodu: FB1907");
     expect(text).toContain("Can: 3P");
     expect(text).toContain("Porto");
+  });
+
+  it("batches unsynced predictions in a single POST /predictions/batch call and deduplicates repeat syncs", async () => {
+    saveLeagueProfile({ nickname: "Bedir", roomCode: "FB1907" });
+    savePredictionForMatch("match-101", 2, 1);
+    savePredictionForMatch("match-102", 3, 0);
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ ok: true, syncedCount: 2, lockedMatchIds: [] }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const first = await syncAllLocalPredictionsToWorker();
+    expect(first.syncedCount).toBe(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/predictions/batch");
+
+    const second = await syncAllLocalPredictionsToWorker();
+    expect(second.syncedCount).toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

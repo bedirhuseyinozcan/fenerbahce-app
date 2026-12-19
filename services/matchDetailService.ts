@@ -17,6 +17,7 @@ import {
   TBF_API_BASE,
 } from "@/features/matches/parsers/tbfBasketball";
 import {
+  fetchEuroLeagueGamesCached,
   fetchFixtures,
   formatIstanbulDate,
   formatIstanbulTime,
@@ -40,7 +41,6 @@ import type {
   EspnCompetitorDto,
   EspnSummaryResponseDto,
   EspnTeamRosterDto,
-  EuroLeagueGamesResponseDto,
   EuroLeagueLiveBoxscoreDto,
   EuroLeagueLiveHeaderDto,
   EuroLeagueTeamBoxDto,
@@ -686,10 +686,7 @@ export const getMatchDetail = async (
       const gameCode = parseInt(matchId.replace("el-", ""), 10);
       try {
         const seasonCode = getEuroLeagueSeasonCode();
-        const [euroData, liveHeader, liveBoxscore] = await Promise.all([
-          safeFetchJson<EuroLeagueGamesResponseDto>(
-            `https://api-live.euroleague.net/v2/competitions/E/seasons/${seasonCode}/games`,
-          ),
+        const [liveHeader, liveBoxscore] = await Promise.all([
           safeFetchJson<EuroLeagueLiveHeaderDto>(
             `https://live.euroleague.net/api/Header?gamecode=${gameCode}&seasoncode=${seasonCode}`,
           ),
@@ -697,6 +694,11 @@ export const getMatchDetail = async (
             `https://live.euroleague.net/api/Boxscore?gamecode=${gameCode}&seasoncode=${seasonCode}`,
           ),
         ]);
+
+        const euroData =
+          !cachedMatch || (!liveHeader && !liveBoxscore)
+            ? await fetchEuroLeagueGamesCached(seasonCode)
+            : null;
 
         const game = euroData?.data?.find((g) => g.gameCode === gameCode);
         if (game || liveHeader) {

@@ -1,7 +1,8 @@
+import { getNotificationPrefs } from "@/services/notificationPrefs";
 import type { NewsData } from "@/types";
 import { formatIstanbulDate, formatIstanbulTime } from "@/utils/dateTime";
 import { yieldToMain } from "@/utils/performance";
-import { safeFetch } from "@/utils/safeFetch";
+import { safeFetch, safeFetchJson } from "@/utils/safeFetch";
 import {
   getPersistedEnvelope,
   setPersistedEnvelopeDeferred,
@@ -76,6 +77,7 @@ const NEWS_TTL_MS = 2 * 60 * 1000;
 
 let cachedNews: NewsData[] | null = null;
 let lastNewsFetch = 0;
+let inFlightNewsPromise: Promise<NewsData[]> | null = null;
 
 export function getCachedNewsSync(): NewsData[] | null {
   if (cachedNews && cachedNews.length > 0) return cachedNews;
@@ -303,65 +305,100 @@ export const fetchNews = async (
     return cachedNews;
   }
 
-  try {
-    const responses = await Promise.all(
-      NEWS_FEED_SOURCES.map((src) =>
-        safeFetch(src.url, undefined, 5500)
-          .then(async (r) => ({
-            text: r?.ok ? await r.text() : "",
-            spec: src,
-          }))
-          .catch(() => ({ text: "", spec: src })),
-      ),
-    );
-
-    const rawCombined: NewsData[] = [];
-    for (const { text: xmlText, spec } of responses) {
-      if (!xmlText) continue;
-      await yieldToMain();
-      const items = parseRssXml(
-        xmlText,
-        spec.defaultCategory,
-        Boolean(spec.requireFenerbahceKeyword),
-        spec.sourceName,
-        15,
-      );
-      rawCombined.push(...items);
-    }
-
-    rawCombined.sort((a, b) => (b.publishedAtMs || 0) - (a.publishedAtMs || 0));
-
-    const seenLinks = new Set<string>();
-    const seenTitles = new Set<string>();
-    const newsList: NewsData[] = [];
-
-    for (const entry of rawCombined) {
-      if (entry.link && seenLinks.has(entry.link)) continue;
-      const titleKey = normalizeTitleFingerprint(entry.title);
-      if (titleKey && seenTitles.has(titleKey)) continue;
-
-      if (entry.link) seenLinks.add(entry.link);
-      if (titleKey) seenTitles.add(titleKey);
-      newsList.push({
-        ...entry,
-        id: `news-${newsList.length}-${entry.link.slice(-25).replace(/[^a-zA-Z0-9]/g, "") || newsList.length}`,
-      });
-    }
-
-    if (newsList.length > 0) {
-      const fetchedAt = Date.now();
-      cachedNews = newsList;
-      lastNewsFetch = fetchedAt;
-      setPersistedEnvelopeDeferred(
-        PERSISTENT_NEWS_KEY,
-        newsList.slice(0, 40),
-        fetchedAt,
-      );
-      return newsList;
-    }
-
-    return getCachedNewsSync() || [];
-  } catch {
-    return getCachedNewsSync() || [];
+  if (inFlightNewsPromise) {
+    return inFlightNewsPromise;
   }
+
+  inFlightNewsPromise = (async (): Promise<NewsData[]> => {
+    try {
+      const workerBase = (getNotificationPrefs().workerBaseUrl || "")
+        .trim()
+        .replace(/\/+$/, "");
+      if (workerBase) {
+        const edgeJson = await safeFetchJson<{
+          ok?: boolean;
+          news?: NewsData[];
+        }>(`${workerBase}/v1/news`, undefined, 4000);
+        if (
+          edgeJson?.ok &&
+          Array.isArray(edgeJson.news) &&
+          edgeJson.news.length > 0
+        ) {
+          const fetchedAt = Date.now();
+          cachedNews = edgeJson.news;
+          lastNewsFetch = fetchedAt;
+          setPersistedEnvelopeDeferred(
+            PERSISTENT_NEWS_KEY,
+            edgeJson.news.slice(0, 40),
+            fetchedAt,
+          );
+          return edgeJson.news;
+        }
+      }
+
+      const responses = await Promise.all(
+        NEWS_FEED_SOURCES.map((src) =>
+          safeFetch(src.url, undefined, 5500)
+            .then(async (r) => ({
+              text: r?.ok ? await r.text() : "",
+              spec: src,
+            }))
+            .catch(() => ({ text: "", spec: src })),
+        ),
+      );
+
+      const rawCombined: NewsData[] = [];
+      for (const { text: xmlText, spec } of responses) {
+        if (!xmlText) continue;
+        await yieldToMain();
+        const items = parseRssXml(
+          xmlText,
+          spec.defaultCategory,
+          Boolean(spec.requireFenerbahceKeyword),
+          spec.sourceName,
+          15,
+        );
+        rawCombined.push(...items);
+      }
+
+      rawCombined.sort((a, b) => (b.publishedAtMs || 0) - (a.publishedAtMs || 0));
+
+      const seenLinks = new Set<string>();
+      const seenTitles = new Set<string>();
+      const newsList: NewsData[] = [];
+
+      for (const entry of rawCombined) {
+        if (entry.link && seenLinks.has(entry.link)) continue;
+        const titleKey = normalizeTitleFingerprint(entry.title);
+        if (titleKey && seenTitles.has(titleKey)) continue;
+
+        if (entry.link) seenLinks.add(entry.link);
+        if (titleKey) seenTitles.add(titleKey);
+        newsList.push({
+          ...entry,
+          id: `news-${newsList.length}-${entry.link.slice(-25).replace(/[^a-zA-Z0-9]/g, "") || newsList.length}`,
+        });
+      }
+
+      if (newsList.length > 0) {
+        const fetchedAt = Date.now();
+        cachedNews = newsList;
+        lastNewsFetch = fetchedAt;
+        setPersistedEnvelopeDeferred(
+          PERSISTENT_NEWS_KEY,
+          newsList.slice(0, 40),
+          fetchedAt,
+        );
+        return newsList;
+      }
+
+      return getCachedNewsSync() || [];
+    } catch {
+      return getCachedNewsSync() || [];
+    } finally {
+      inFlightNewsPromise = null;
+    }
+  })();
+
+  return inFlightNewsPromise;
 };

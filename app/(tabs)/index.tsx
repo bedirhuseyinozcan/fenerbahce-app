@@ -14,6 +14,7 @@ import {
   useStandingsQuery,
 } from "@/hooks/useSportsQueries";
 import {
+  invalidateFullFixturesCooldown,
   isHomeIstanbulMatch,
   resolveMatchStatus,
 } from "@/services/fixtureService";
@@ -93,6 +94,7 @@ export default function TabOneScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
+    invalidateFullFixturesCooldown();
     try {
       await Promise.all([
         refetchFixtures(),

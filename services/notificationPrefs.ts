@@ -12,6 +12,7 @@ const PREFS_KEY = "fb_notification_prefs_v1";
 const DEVICE_ID_KEY = "fb_device_id_v1";
 const DEVICE_SECRET_KEY = "fb_device_secret_v1";
 const MATCH_REMINDERS_KEY = "fb_match_reminders_v1";
+const AUTO_REMINDERS_KEY = "fb_auto_match_reminders_v1";
 const NOTIF_PROMPTED_KEY = "fb_notif_prompted_v1";
 const AUTO_SYNC_TS_KEY = "fb_auto_notif_sync_ts_v1";
 const DEFAULT_AUTO_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -130,6 +131,14 @@ export function getTrackedMatchReminders(): Record<string, string[]> {
 
 export function setTrackedMatchReminders(map: Record<string, string[]>): void {
   setJson(MATCH_REMINDERS_KEY, map);
+}
+
+export function getAutoTrackedReminders(): Record<string, string[]> {
+  return getJson<Record<string, string[]>>(AUTO_REMINDERS_KEY) || {};
+}
+
+export function setAutoTrackedReminders(map: Record<string, string[]>): void {
+  setJson(AUTO_REMINDERS_KEY, map);
 }
 
 export function hasPromptedNotificationPermission(): boolean {

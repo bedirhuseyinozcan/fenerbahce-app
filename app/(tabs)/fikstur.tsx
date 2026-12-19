@@ -5,7 +5,10 @@ import { MatchCardSkeleton } from "@/components/ui/Skeleton";
 import { Radius } from "@/constants/theme";
 import { useAppTheme } from "@/context/ThemeContext";
 import { useFixturesQuery } from "@/hooks/useSportsQueries";
-import { resolveMatchStatus } from "@/services/fixtureService";
+import {
+  invalidateFullFixturesCooldown,
+  resolveMatchStatus,
+} from "@/services/fixtureService";
 import type { MatchData } from "@/types";
 import { triggerSelectionHaptic } from "@/utils/haptics";
 import { useRouter } from "expo-router";
@@ -44,6 +47,7 @@ export default function FiksturScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
+    invalidateFullFixturesCooldown();
     try {
       await refetch();
     } finally {

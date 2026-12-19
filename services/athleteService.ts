@@ -13,7 +13,7 @@ import {
 } from "@/services/fixtureService";
 import type { Athlete, AthleteBranch } from "@/types";
 import { safeFetch, safeFetchJson } from "@/utils/safeFetch";
-import { getJson, setJson } from "@/utils/storage";
+import { getJson, setJsonDeferred } from "@/utils/storage";
 export const fallbackAthletes: Athlete[] = [
   {
     id: "f-31",
@@ -612,7 +612,7 @@ function loadPersistedRoster(branchKey: string): Athlete[] | null {
 
 function savePersistedRoster(branchKey: string, list: Athlete[]): void {
   if (!Array.isArray(list) || list.length === 0) return;
-  setJson(`fb_roster_v1_${branchKey}`, list);
+  setJsonDeferred(`fb_roster_v1_${branchKey}`, list);
 }
 
 function withSourceFallback(branchFilter?: AthleteBranch): Athlete[] {
@@ -643,9 +643,7 @@ export const fetchAthletes = async (
     return cached.data;
   }
 
-  const list: Athlete[] = [];
-
-  if (branch === "Futbol" || branch === "Tümü") {
+  const fetchFootballRoster = async (): Promise<Athlete[]> => {
     let footballList: Athlete[] = [];
     try {
       const res = await safeFetch(
@@ -663,10 +661,10 @@ export const fetchAthletes = async (
     if (footballList.length === 0) {
       footballList = loadPersistedRoster("Futbol") || withSourceFallback("Futbol");
     }
-    list.push(...footballList);
-  }
+    return footballList;
+  };
 
-  if (branch === "Basketbol" || branch === "Tümü") {
+  const fetchBasketballRoster = async (): Promise<Athlete[]> => {
     let basketList: Athlete[] = [];
     const seasonCode = getEuroLeagueSeasonCode();
 
@@ -764,10 +762,10 @@ export const fetchAthletes = async (
       basketList =
         loadPersistedRoster("Basketbol") || withSourceFallback("Basketbol");
     }
-    list.push(...basketList);
-  }
+    return basketList;
+  };
 
-  if (branch === "Kadın Basketbol" || branch === "Tümü") {
+  const fetchWomenBasketballRoster = async (): Promise<Athlete[]> => {
     let womenBasketList: Athlete[] = [];
     try {
       const resolved = await resolveTbfLeagueAndTeam("kbsl");
@@ -787,10 +785,10 @@ export const fetchAthletes = async (
         loadPersistedRoster("Kadın Basketbol") ||
         withSourceFallback("Kadın Basketbol");
     }
-    list.push(...womenBasketList);
-  }
+    return womenBasketList;
+  };
 
-  if (branch === "Voleybol" || branch === "Tümü") {
+  const fetchVolleyballRoster = async (): Promise<Athlete[]> => {
     let volleyList: Athlete[] = [];
     try {
       const res = await safeFetch(
@@ -850,8 +848,25 @@ export const fetchAthletes = async (
       volleyList =
         loadPersistedRoster("Voleybol") || withSourceFallback("Voleybol");
     }
-    list.push(...volleyList);
+    return volleyList;
+  };
+
+  const parallelJobs: Promise<Athlete[]>[] = [];
+  if (branch === "Futbol" || branch === "Tümü") {
+    parallelJobs.push(fetchFootballRoster());
   }
+  if (branch === "Basketbol" || branch === "Tümü") {
+    parallelJobs.push(fetchBasketballRoster());
+  }
+  if (branch === "Kadın Basketbol" || branch === "Tümü") {
+    parallelJobs.push(fetchWomenBasketballRoster());
+  }
+  if (branch === "Voleybol" || branch === "Tümü") {
+    parallelJobs.push(fetchVolleyballRoster());
+  }
+
+  const settled = await Promise.all(parallelJobs);
+  const list: Athlete[] = settled.flat();
 
   const extraBranches: AthleteBranch[] = ["Erkek Voleybol", "Kadın Futbol"];
   for (const eb of extraBranches) {

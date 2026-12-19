@@ -5,7 +5,10 @@ import {
   evaluatePredictionResult,
   getSavedPredictions,
 } from "@/services/fanEngagementService";
-import { resolveMatchStatus } from "@/services/fixtureService";
+import {
+  invalidateFullFixturesCooldown,
+  resolveMatchStatus,
+} from "@/services/fixtureService";
 import {
   getNotificationPrefs,
   getOrCreateDeviceId,
@@ -170,6 +173,7 @@ export default function TahminLigiScreen() {
   const handleRefreshAll = async () => {
     triggerLightHaptic();
     setBusy(true);
+    invalidateFullFixturesCooldown();
     await refetchFixtures();
     if (workerConfigured && profile.roomCode.length >= 3 && profile.nickname.length >= 2) {
       const syncRes = await syncAllLocalPredictionsToWorker();

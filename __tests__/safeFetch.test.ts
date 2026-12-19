@@ -64,4 +64,19 @@ describe("safeFetch", () => {
     expect(res).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it("does not hit secondary ESPN host on 404", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response("not found", { status: 404 }));
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await safeFetch(
+      "https://site.api.espn.com/apis/site/v2/sports/soccer/tur.1/summary?event=999",
+    );
+
+    expect(res).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

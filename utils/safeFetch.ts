@@ -1,6 +1,12 @@
 import { Platform } from "react-native";
 
 const DEFAULT_TIMEOUT_MS = 6500;
+const DEFAULT_WORKER_PROXY_BASE = (
+  process.env.EXPO_PUBLIC_WORKER_URL ||
+  "https://fenerbahce-match-engine.fb-bedir.workers.dev"
+)
+  .trim()
+  .replace(/\/+$/, "");
 
 async function fetchWithTimeout(
   url: string,
@@ -31,25 +37,22 @@ export async function safeFetch(
     try {
       const res = await fetchWithTimeout(targetUrl, init, timeoutMs);
       if (res.ok) return res;
+      if (res.status === 404) break;
     } catch {}
   }
 
   if (
     Platform.OS === "web" &&
-    (!init?.method || init.method === "GET")
+    (!init?.method || init.method === "GET") &&
+    DEFAULT_WORKER_PROXY_BASE &&
+    !url.startsWith(DEFAULT_WORKER_PROXY_BASE)
   ) {
     const primaryUrl = candidates[0];
-    const proxies = [
-      `https://api.allorigins.win/raw?url=${encodeURIComponent(primaryUrl)}`,
-      `https://corsproxy.io/?${encodeURIComponent(primaryUrl)}`,
-    ];
-
-    for (const proxyUrl of proxies) {
-      try {
-        const proxyRes = await fetchWithTimeout(proxyUrl, undefined, 4500);
-        if (proxyRes.ok) return proxyRes;
-      } catch {}
-    }
+    const workerProxyUrl = `${DEFAULT_WORKER_PROXY_BASE}/v1/proxy?url=${encodeURIComponent(primaryUrl)}`;
+    try {
+      const proxyRes = await fetchWithTimeout(workerProxyUrl, undefined, 5500);
+      if (proxyRes.ok) return proxyRes;
+    } catch {}
   }
 
   return null;
